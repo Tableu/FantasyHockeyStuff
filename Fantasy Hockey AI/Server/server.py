@@ -673,7 +673,9 @@ def make_app(worker: Worker) -> FastAPI:
                     continue            # a newer plan has it
                 for side in ("me", "opp"):
                     got = mp.get(side) or {}
-                    out[side]["nights"][night] = (got.get("nights") or {}).get(night)
+                    # A side with nobody playing that night has no entry: 0 points, not None
+                    # (2026-11-28: the Beagles' opponent had no Sunday, the Matchup's P(win) broke).
+                    out[side]["nights"][night] = (got.get("nights") or {}).get(night, 0.0)
                     if night in (got.get("night_var") or {}):
                         out[side]["night_var"][night] = got["night_var"][night]
         for side in ("me", "opp"):
