@@ -124,14 +124,16 @@ class Book:
                 "slot_rows": slot_rows, "nights": nights}
 
     def picker(self, day: str, occupant: int | None, slot: str | None = None) -> dict:
-        """The slot picker's free agents, those at the positions `slot` takes -- on the bench (no
-        such slot), any position (the user, 2026-10-17). Swapping out `occupant`: priced on the
-        swap."""
+        """The slot picker's free agents, those who can take `slot` with the night's other starters
+        moved between the slots they are eligible for (weekbook.Week.slot_taker; the user,
+        2026-12-06) -- on the bench (no such slot), any position (the user, 2026-10-17). Swapping
+        out `occupant`: priced on the swap."""
         b = self.book
         positions = b.accepts.get(slot) if slot else None
         if positions is None and occupant is not None:
             positions = frozenset().union(*b.accepts.values())
-        found = b.picker(self.moves, day, self.plans, occupant, positions)
+        found = b.picker(self.moves, day, self.plans, occupant, positions,
+                         slot if slot in b.accepts else None)
         positions = [q for q in POSITION_ORDER if any(q in f["positions"].split("/") for f in found)]
         # Swapping out a player one of your picks drops already: no swap can go in (he would be
         # dropped twice), so the picker says which pick to take out instead of listing nobody.

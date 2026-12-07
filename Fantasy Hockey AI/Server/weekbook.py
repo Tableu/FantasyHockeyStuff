@@ -178,7 +178,26 @@ class Week:
         new = next(m for m in trial if m["add"] == add)
         return self.week_points(trial, new["effective"]) - self.week_points(moves, new["effective"])
 
-    def free_agents_on(self, moves, night, without=None, positions=None) -> list:
+    def slot_taker(self, night, held, slot, without=None):
+        """A test of who can take the `slot` cell on `night` -- an open one, or `without`'s --
+        with the lineup's other starters moved between the slots they are eligible for: a C
+        takes an open LW when your C/LW starting at C moves over, a D takes F when the forward
+        at F/D moves to F. (Until 2026-12-06 the picker listed only free agents whose own
+        positions the slot takes; the user.) Every slot the lineup fills stays filled. None when
+        the cell is not in the night's lineup: the picker falls back to the slot's positions."""
+        lineup = slots_module.assign(self.slot_order, self.values_on(night, held), self.eligibility, self.accepts)
+        seat = next((j for j, q in lineup.assigned.items() if q == without), None) if without is not None else None
+        if seat is None or self.slot_order[seat] != slot:
+            seat = next((j for j in lineup.unfilled if self.slot_order[j] == slot), seat)
+        if seat is None:
+            return None
+        seats = [self.slot_order[j] for j in sorted(set(lineup.assigned) | {seat})]
+        others = [q for q in lineup.started if q != without]
+        if len(others) + 1 != len(seats):
+            return None
+        return lambda q: slots_module.matching_size(others + [q], seats, self.eligibility, self.accepts) == len(seats)
+
+    def free_agents_on(self, moves, night, without=None, positions=None, slot=None) -> list:
         """The free agents who fit in `night`'s lineup -- added with nobody dropped (or with
         `without`, a rental being replaced, gone), he would start that night, in whichever slot
         the lineup solve puts him -- not picked up already: {"player_id", "player", "positions",
@@ -188,8 +207,9 @@ class Week:
 
         `positions`: only free agents at those positions -- the slot clicked takes them, so an open
         F/D slot lists forwards and D, not goalies who would start elsewhere (the user,
-        2026-10-12). With `without` too (a player swapped out): every such free agent who plays
-        that night, "gain" the week's points of the swap itself (him in, `without` out; one whose
+        2026-10-12). `slot` (the code of the cell clicked): instead, the free agents who can take
+        that cell with the other starters moved between their slots (`slot_taker`). With `without`
+        too (a player swapped out): every such free agent who plays that night, "gain" the week's points of the swap itself (him in, `without` out; one whose
         swap cannot go in is left out). "Would start" is the wrong test for a swap:
         with a forward gone a bench forward takes his slot, so no free-agent forward weaker than
         the bench "started", while D and goalies who would beat a starter there did -- an upgrade
@@ -201,12 +221,16 @@ class Week:
         base = {n: self.night_points(n, held[n]) for n in later}
         tonight = self.roster_at(moves, night) - {without}
         tonight_points = self.night_points(night, tonight)
+        takes = self.slot_taker(night, self.roster_at(moves, night), slot, without) if slot else None
         out = []
         for q, f in self.players.items():
             if (not f["free"] or q in picked or q in tonight or night not in f["values"]
                     or (f["clears"] and f["clears"] > night)):
                 continue
-            if positions is not None and not self.eligibility.get(q, frozenset()) & positions:
+            if takes is not None:
+                if not takes(q):
+                    continue
+            elif positions is not None and not self.eligibility.get(q, frozenset()) & positions:
                 continue
             if positions is not None and without is not None:
                 gain = self.replace_gain(moves, night, q, without)
@@ -227,12 +251,12 @@ class Week:
         out.sort(key=lambda r: (-r["pts"], r["player"]))
         return out
 
-    def picker(self, moves, day, plans, without=None, positions=None) -> list:
+    def picker(self, moves, day, plans, without=None, positions=None, slot=None) -> list:
         """The slot picker's list: `free_agents_on` (`without`: the rental or rostered player whose
-        slot it is, `positions`: the positions that slot takes),
+        slot it is, `positions`: the positions that slot takes, `slot`: its code),
         the plans' picks and options that day first (best edge first), then the most points that
         night -- each with "plans" (which, "" for none) and "plan_drop" (the plan's drop, or None)."""
-        found = self.free_agents_on(moves, day, without, positions)
+        found = self.free_agents_on(moves, day, without, positions, slot)
         rec = recommended(plans, day)
         found.sort(key=lambda f: (f["player_id"] not in rec,
                                   -rec[f["player_id"]][1] if f["player_id"] in rec else -f["pts"],
