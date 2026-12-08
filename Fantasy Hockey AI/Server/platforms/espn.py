@@ -260,9 +260,13 @@ class Espn:
     # ---------- the week ----------
 
     def matchup(self, team_id: int, day=None, period: int | None = None) -> Matchup | None:
-        """The team's game in a matchup period (default: ESPN's current one). `day` is accepted for
-        the interface; ESPN's periods are read by number."""
+        """The team's game in a matchup period: `period`, else the one holding `day`, else ESPN's
+        current one. ESPN calls last week current until it rolls over on Monday, so a Sunday
+        night's plan for Monday read last week's opponent and score before `day` counted."""
         data = self._get("mMatchupScore")
+        if period is None and day is not None:
+            holding = self.period_of(pd.Timestamp(day).date())
+            period = holding[0] if holding else None
         period = period or data["status"]["currentMatchupPeriod"]
         for game in data.get("schedule", []):
             if game.get("matchupPeriodId") != period:
@@ -275,24 +279,48 @@ class Espn:
                                    opponent_points=float(other.get("totalPoints", 0.0)))
         return None
 
-    def _week(self, fresh=False):
-        """(the current matchup period, its first day, its last day, the scores) -- mMatchupScore
-        read again when `fresh` (the live scores change; the adapter keeps every other view). A
-        period is the Monday-to-Sunday week holding today, cut to the season (`move_period`)."""
+    def periods(self) -> list:
+        """[(matchup period, its first day, its last day)]. scheduleSettings.matchupPeriods lists
+        each period's weeks -- Monday to Sunday, week 1 the season's first, cut to its first scoring
+        day (espn-la 2026-27: week 1 is Tue-Sun; playoff periods 24 and 25 two weeks each, [24, 25]
+        and [26, 27]; the season's scoring days run on past the last period, to Apr 10)."""
+        status = self._get("mStatus")["status"]
+        season_first = self._scoring_day(status["firstScoringPeriod"])
+        season_last = self._scoring_day(status["finalScoringPeriod"])
+        week_one = season_first - dt.timedelta(days=season_first.weekday())
+        out = []
+        for number, weeks in self.settings()["scheduleSettings"]["matchupPeriods"].items():
+            first = max(week_one + dt.timedelta(weeks=min(weeks) - 1), season_first)
+            last = min(week_one + dt.timedelta(weeks=max(weeks) - 1, days=6), season_last)
+            out.append((int(number), first, last))
+        return sorted(out)
+
+    def period_of(self, day: dt.date):
+        """(matchup period, its first day, its last day) holding `day`, or None outside them all.
+        From the settings, so it holds while ESPN still calls last week current, and a two-week
+        period is one."""
+        return next(((n, lo, hi) for n, lo, hi in self.periods() if lo <= day <= hi), None)
+
+    def _week(self, fresh=False, day: dt.date | None = None):
+        """(matchup period, its first day, its last day, the scores) -- mMatchupScore read again
+        when `fresh` (the live scores change; the adapter keeps every other view). The period
+        holding `day` (period_of), by default ESPN's newest scoring day; (None, None, None, data)
+        outside the season."""
         if fresh:
             self._cache.pop("mMatchupScore", None)
         data = self._get("mMatchupScore")
-        status = self._get("mStatus")["status"]
-        latest = self._scoring_day(status["latestScoringPeriod"])
-        monday = latest - dt.timedelta(days=latest.weekday())
-        first = max(monday, self._scoring_day(status["firstScoringPeriod"]))
-        last = min(monday + dt.timedelta(days=6), self._scoring_day(status["finalScoringPeriod"]))
-        return data["status"]["currentMatchupPeriod"], first, last, data
+        if day is None:
+            day = self._scoring_day(self._get("mStatus")["status"]["latestScoringPeriod"])
+        holding = self.period_of(day)
+        return (*(holding or (None, None, None)), data)
 
-    def scoreboard(self) -> Scoreboard:
-        """Every team's points in the current matchup period, today's live in (totalPointsLive).
-        ESPN does not say how many slots are still to play."""
-        period, first, last, data = self._week(fresh=True)
+    def scoreboard(self, day: dt.date | None = None) -> Scoreboard | None:
+        """Every team's points in the current matchup period, today's live in (totalPointsLive);
+        `day` given, in the period holding it (None past the season's end). ESPN does not say how
+        many slots are still to play."""
+        period, first, last, data = self._week(fresh=True, day=day)
+        if period is None:
+            return None
         names = self.teams()
         teams = []
         for game in data.get("schedule", []):
@@ -332,7 +360,9 @@ class Espn:
         teams = {t["id"]: t for t in self._get("mRoster", period)["teams"]}
         if team_id not in teams:
             return None
-        game = self.matchup(team_id)
+        # The opponent of the week holding `day`: ESPN's current week is last week's until it
+        # rolls over on Monday.
+        game = self.matchup(team_id, day=day)
         opponent = game.opponent_id if game else None
         slots = lambda tid: {e["playerId"]: SLOT_LABELS.get(e["lineupSlotId"], str(e["lineupSlotId"]))
                              for e in (teams.get(tid) or {}).get("roster", {}).get("entries", [])}
@@ -367,17 +397,14 @@ class Espn:
         """(matchup period, its first day, its last day) that a move made now counts toward: the
         one holding status.transactionScoringPeriod, the day a move takes effect. After the day's
         first puck that is tomorrow, so a Sunday-night move counts toward next week (the user,
-        2026-10-05). A period is the Monday-to-Sunday week holding its days, cut to the season's
-        first and last (espn-la 2026-27: week 1 is scoring periods 1-6, Tue-Sun, as its
-        pointsByScoringPeriod showed)."""
+        2026-10-05). The period is period_of's: its weeks from the league's settings, cut to the
+        season's first and last day (espn-la 2026-27: week 1 is scoring periods 1-6, Tue-Sun, as
+        its pointsByScoringPeriod showed; a playoff period two weeks)."""
         status = self._get("mStatus")["status"]
-        monday = lambda d: d - dt.timedelta(days=d.weekday())
-        now = monday(self._scoring_day(status["latestScoringPeriod"]))
-        start = monday(self._scoring_day(status.get("transactionScoringPeriod") or status["latestScoringPeriod"]))
-        period = status["currentMatchupPeriod"] + (start - now).days // 7
-        first = max(start, self._scoring_day(status["firstScoringPeriod"]))
-        last = min(start + dt.timedelta(days=6), self._scoring_day(status["finalScoringPeriod"]))
-        return period, first, last
+        day = self._scoring_day(status.get("transactionScoringPeriod") or status["latestScoringPeriod"])
+        rows = self.periods()
+        # Before the first period, the first; after the last (the season's days run on), the last.
+        return self.period_of(day) or (rows[0] if day < rows[0][1] else rows[-1])
 
     def week_days(self, day=None, when=None) -> int | None:
         """Days in the matchup period a move made now counts toward (`move_period`). `day` and

@@ -272,8 +272,20 @@ class FeedStore:
         self.clock = GoalClock(goal_times_dir)
 
     def score_now(self) -> dict:
+        """Today's scoreboard. score/now stays on yesterday's games until the NHL rolls it over,
+        some time into the day (yesterday's finals shown until today's games start, 2026-12-07);
+        while its currentDate is behind the local day and no game on it is in play, today's
+        score/{date} is read instead -- "in play", not "unfinished": a postponed game never
+        finishes. A game still on past midnight Pacific (overtime, a delay) keeps yesterday's
+        scoreboard until it ends, so it stays shown and its goals timed."""
         feed = self.feed(f"{API}/score/now")
         data = feed.get()
+        today = dt.date.today()
+        current = data.get("currentDate")
+        if (current and dt.date.fromisoformat(current) < today
+                and not any(g.get("gameState") in LIVE_STATES for g in data.get("games", []))):
+            feed = self.feed(f"{API}/score/{today.isoformat()}")
+            data = feed.get()
         self.clock.observe(data, feed.as_of)
         return data
 

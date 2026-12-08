@@ -295,10 +295,20 @@ class Fleaflicker:
                                    points=_score(game, me), opponent_points=_score(game, them))
         return None
 
-    def scoreboard(self) -> Scoreboard:
+    def scoreboard(self, day: dt.date | None = None) -> Scoreboard | None:
         """Every team's points in the current period (FetchLeagueScoreboard), with each one's
-        lineup slots still to play, in play and done."""
-        raw = self._reuse("scoreboard", lambda: self._get("FetchLeagueScoreboard", season=self.season))
+        lineup slots still to play, in play and done; `day` given, in the period holding it
+        (None when no period does) -- the new week while the platform still calls the last
+        one current."""
+        if day is None:
+            raw = self._reuse("scoreboard", lambda: self._get("FetchLeagueScoreboard", season=self.season))
+        else:
+            period = self.period_of(day)
+            if period is None:
+                return None
+            scoring_period = _scoring_period(self, period)
+            raw = self._reuse(("scoreboard", scoring_period), lambda: self._get(
+                "FetchLeagueScoreboard", season=self.season, scoring_period=scoring_period))
         period = raw.get("schedulePeriod", {})
         teams = []
         for game in raw.get("games", []):

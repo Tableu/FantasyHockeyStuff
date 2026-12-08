@@ -13,15 +13,30 @@ the projection and P(win) are the newest plan's (matchup_projection, p_win).
 import datetime as dt
 import threading
 import time
+import zoneinfo
 
 import platforms
 
 KEEP_S = 60                      # a league's scores are read again only after this (Fleaflicker's call limit)
 DAY_KEEP_S = 3600                # a day gone likewise: only a stat correction changes it
+EASTERN = zoneinfo.ZoneInfo("America/New_York")
+DAY_TURNS = dt.timedelta(hours=6)  # the platforms' day begins 6:00 AM Eastern (3:00 AM Pacific)
+
+
+def platform_today(now: dt.datetime | None = None) -> dt.date:
+    """The fantasy day it is at `now` (aware, or naive UTC; default now): Fleaflicker's days turn
+    at 6:00 AM Eastern, so until 3:00 AM Pacific it is still yesterday -- its games are scored,
+    its week (on a Monday) not yet over. ESPN's scoring days are Eastern dates, read the same."""
+    now = now or dt.datetime.now(dt.timezone.utc)
+    if now.tzinfo is None:
+        now = now.replace(tzinfo=dt.timezone.utc)
+    return (now.astimezone(EASTERN) - DAY_TURNS).date()
 
 
 class Matchups:
-    def __init__(self):
+    def __init__(self, today=platform_today):
+        """`today`: the fantasy day it is (platform_today; the server's --date fixes it)."""
+        self.today = today
         self.adapters, self.kept, self.lock = {}, {}, threading.Lock()
         self.ids = {}                    # platform -> platforms.PlayerIds
         self.days = {}                   # (league, day) -> (when read, day_lineup's answer)
@@ -33,13 +48,23 @@ class Matchups:
         return adapter
 
     def _scores(self, league):
-        """(scoreboard, daily points) for the league, read at most once a minute."""
+        """(scoreboard, daily points) for the league, read at most once a minute. The platform
+        calls last week current until it rolls over (Sunday's final on the Matchup Monday
+        morning, 2026-12-07): while its period ended before today, the period holding today is
+        read instead, nothing scored in it yet."""
         with self.lock:
             hit = self.kept.get(league.name)
             if hit is not None and time.monotonic() - hit[0] < KEEP_S:
                 return hit[1]
             adapter = self._adapter(league)
-            value = (adapter.scoreboard(), adapter.daily_points(league.team_id))
+            board, today = adapter.scoreboard(), self.today()
+            if board is None or board.last_day < today:
+                newer = adapter.scoreboard(today)
+                if newer is not None and newer.first_day <= today <= newer.last_day and newer.teams:
+                    value = (newer, {})
+                    self.kept[league.name] = (time.monotonic(), value)
+                    return value
+            value = (board, adapter.daily_points(league.team_id))
             self.kept[league.name] = (time.monotonic(), value)
             return value
 
@@ -82,7 +107,7 @@ class Matchups:
 
     def view(self, league, plan: dict | None) -> dict:
         board, daily = self._scores(league)
-        me = next((t for t in board.teams if t.team_id == league.team_id), None)
+        me = None if board is None else next((t for t in board.teams if t.team_id == league.team_id), None)
         if me is None:
             return {"available": False, "reason": "No matchup this period."}
         opp = next((t for t in board.teams if t.team_id == me.opponent_id), None)
@@ -91,15 +116,18 @@ class Matchups:
         same_week = bool(plan) and plan.get("week") == board.period
         projection = (plan.get("matchup_projection") or {}) if same_week else {}
         nights = {side: (projection.get(side) or {}).get("nights", {}) for side in ("me", "opp")}
-        today = max(daily) if daily else None
+        # Today is the local day, not the platform's newest scored one: that is yesterday until
+        # the platform rolls its day over, which showed yesterday live and today not begun.
+        local = self.today()
+        today = local if board.first_day <= local <= board.last_day else (max(daily) if daily else None)
         days, run, proj = [], [0.0, 0.0], [0.0, 0.0]
         day = board.first_day
         while day <= board.last_day:
             key = day.isoformat()
-            if day in daily and day != today:
+            if day in daily and today is not None and day < today:
                 state, you, them = "final", *daily[day]
             elif day == today:
-                state, you, them = "live", *daily[day]
+                state, you, them = "live", *daily.get(day, (0.0, 0.0))     # nothing scored yet
             else:
                 state, you, them = "proj", None, None
             you_proj, them_proj = nights["me"].get(key), nights["opp"].get(key)

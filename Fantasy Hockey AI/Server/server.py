@@ -638,7 +638,9 @@ def make_app(worker: Worker) -> FastAPI:
         return {"league": chosen.name, "file": path.name,
                 "saved_at": iso(dt.datetime.fromtimestamp(path.stat().st_mtime)), "plan": plan}
 
-    matchups = matchup_module.Matchups()
+    # The fantasy day (3:00 AM Pacific turn), from the server's clock: --now and --date hold here too.
+    matchups = matchup_module.Matchups(
+        today=lambda: worker.today() if worker.args.date else matchup_module.platform_today(worker.now()))
     plans_read = {}             # plan path -> (mtime, plan): the week's plans, read once each
 
     def read_plan(path):
