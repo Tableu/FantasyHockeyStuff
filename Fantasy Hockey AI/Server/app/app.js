@@ -434,16 +434,22 @@ function App() {
   const savedAt = useStale();
   const screen = useRef(null);
   const tracking = useRef(null);
+  const statusAsked = useRef(0);    // the newest status request: an older answer is dropped
 
+  // Only the newest request's answer is shown: a poll for the league just left can come back
+  // after the switch, and would put its day and freshness under the new league's name.
   const loadStatus = useCallback(async (name) => {
+    const asked = ++statusAsked.current;
     try {
       let got;
       try {
         got = await api.status(name || undefined);
       } catch (e) {
         if (e.status !== 404 || !name || needsLeague(e)) throw e;
+        if (asked !== statusAsked.current) return;
         got = await api.status();             // a league this browser doesn't have: its first
       }
+      if (asked !== statusAsked.current) return;
       setNoLeague(false);
       setStatus(got);
       setError(null);
@@ -451,6 +457,7 @@ function App() {
       if (got.league !== name) { setLeague(got.league); store.set('fh.league', got.league); }
       if (got.job && got.job.mine && tracking.current !== got.job.id) track(got.job);
     } catch (e) {
+      if (asked !== statusAsked.current) return;
       if (needsLeague(e)) { setNoLeague(true); setStatus(null); return; }
       setError(e.message);
     }
@@ -486,7 +493,12 @@ function App() {
 
   useEffect(() => { if (version) loadStatus(league); }, [version]);
 
-  const chooseLeague = (name) => { store.set('fh.league', name); setLeague(name); setStatus(null); };
+  // The league shown chosen again changes nothing: clearing the status would leave the header
+  // and More blank until the next status poll, since only a new league reloads it.
+  const chooseLeague = (name) => {
+    if (name === league) return;
+    store.set('fh.league', name); setLeague(name); setStatus(null);
+  };
   const refresh = async (mode) => {
     try {
       track(await api.refresh(league, mode));
@@ -508,6 +520,9 @@ function App() {
     store.set('fh.league', name);
     setAdding(false); setNoLeague(false); setError(null); setStatus(null);
     setLeague(name);
+    // The league shown added again (this browser's link to it lost, then re-made): the league
+    // doesn't change, so nothing else reloads the status just cleared.
+    if (name === league) loadStatus(name);
     if (started) track(started);
     location.hash = '#/roster';
   };
