@@ -42,6 +42,10 @@ function gameLine(game) {
 
 // His box line as tags: the league's scoring stats, the Season columns (the user, 2026-10-24), a
 // goalie's SV% after them, then TOI; a stat he has none of tonight is left out.
+// A goalie's goals, assists and PIM score as a skater's do: shown after his own stats when he has any.
+const GOALIE_SKATER_KEYS = new Set(['goals', 'assists', 'points', 'ppp', 'shp', 'pim']);
+const goalieColumns = (columns) => [...columns.goalie, ...columns.skater.filter(([key]) => GOALIE_SKATER_KEYS.has(key))];
+
 function boxTags(line, goalie, columns) {
   if (!line) return [];
   const tags = columns.filter(([key]) => line[key]).map(([key, label]) => [label, line[key]]);
@@ -212,7 +216,7 @@ function playerCell(p, date, side, columns) {
     const counted = Object.values(p.days).filter((e) => e.counts && e.slot !== null);
     const pts = counted.reduce((t, e) => t + (e.points || 0), 0);
     return { ...base, dim: !counted.length, info: p.team || '', top: f2(pts),
-      tags: weekTags(counted.map((e) => e.line).filter(Boolean), p.goalie, p.goalie ? columns.goalie : columns.skater) };
+      tags: weekTags(counted.map((e) => e.line).filter(Boolean), p.goalie, p.goalie ? goalieColumns(columns) : columns.skater) };
   }
   const e = p.days[date];
   const bench = OUT.has(e.slot);
@@ -222,7 +226,7 @@ function playerCell(p, date, side, columns) {
   if (!game) return { ...out, info: 'No game', dim: true };
   if (STARTED.has(game.state)) {
     return { ...out, prob: bench ? mark : '✓', info: gameLine(game), top: e.xpts === null ? '' : f2(e.xpts),
-      tags: boxTags(e.line, p.goalie, p.goalie ? columns.goalie : columns.skater),
+      tags: boxTags(e.line, p.goalie, p.goalie ? goalieColumns(columns) : columns.skater),
       bot: e.points === null || e.points === undefined ? '' : f2(e.points), botCls: bench ? 'dim' : side };
   }
   const pp = e.p_plays === null || e.p_plays === undefined ? null : Math.round(e.p_plays * 100);

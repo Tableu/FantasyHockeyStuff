@@ -419,12 +419,20 @@ class Games:
         return round(sum(w * stats.get(k, 0) for k, w in weights.items()), 2)
 
     def _special_points(self, goals) -> dict:
-        """{nhl_id: {"ppp": n, "shp": n}} from goals' strengths (the box score has neither)."""
-        counts = defaultdict(lambda: {"ppp": 0, "shp": 0})
+        """{nhl_id: {"ppp": n, "shp": n, "goals": n, "assists": n}} from the score feed's goals: the
+        power-play and shorthanded points by strength (the box score has neither), and the goals
+        and assists, which a goalie's box line lacks (the shootout's goal is none)."""
+        counts = defaultdict(lambda: {"ppp": 0, "shp": 0, "goals": 0, "assists": 0})
         for g in goals:
+            if (g.get("periodDescriptor") or {}).get("periodType") == "SO":
+                continue
+            assists = [a.get("playerId") for a in g.get("assists", [])]
+            counts[g.get("playerId")]["goals"] += 1
+            for player in assists:
+                counts[player]["assists"] += 1
             key = {"pp": "ppp", "sh": "shp"}.get(g.get("strength"))
             if key:
-                for player in [g.get("playerId")] + [a.get("playerId") for a in g.get("assists", [])]:
+                for player in [g.get("playerId")] + assists:
                     counts[player][key] += 1
         return counts
 
@@ -445,7 +453,8 @@ class Games:
                           "hits": p.get("hits", 0), "blocks": p.get("blockedShots", 0),
                           "pim": p.get("pim", 0), "plus_minus": p.get("plusMinus", 0),
                           "faceoff_wins": faceoffs[p["playerId"]][0], "faceoff_losses": faceoffs[p["playerId"]][1],
-                          **special.get(p["playerId"], {"ppp": 0, "shp": 0})}
+                          "ppp": special.get(p["playerId"], {}).get("ppp", 0),
+                          "shp": special.get(p["playerId"], {}).get("shp", 0)}
                 taken = sum(faceoffs[p["playerId"]])
                 players.append({"id": p["playerId"], "name": p["name"]["default"], "team": team,
                                 "number": p.get("sweaterNumber"), "position": p.get("position"),
@@ -460,10 +469,17 @@ class Games:
                       "wins": int(decision == "W"), "losses": int(decision == "L"),
                       "ot_losses": int(decision == "O"),
                       "shutouts": int(decision == "W" and p.get("goalsAgainst", 0) == 0)}
+            # What a skater scores, a goalie scores too (the platforms score every player by
+            # every rule): his goals and assists from the goals (his box line has none), his PIM.
+            got = special.get(p["playerId"], {})
+            extra = {"goals": got.get("goals", 0), "assists": got.get("assists", 0),
+                     "points": got.get("goals", 0) + got.get("assists", 0),
+                     "ppp": got.get("ppp", 0), "shp": got.get("shp", 0), "pim": p.get("pim", 0)}
             players.append({"id": p["playerId"], "name": p["name"]["default"], "team": team,
                             "number": p.get("sweaterNumber"), "position": "G", "toi": p.get("toi"),
                             "owner": owners.of(p["playerId"]), "decision": decision,
-                            "fantasy": self._points(counts, True), **counts})
+                            "fantasy": round(self._points(counts, True) + self._points(extra, False), 2),
+                            **counts, **extra})
         return players
 
     # ---------- games list and goal feed ----------
