@@ -303,6 +303,7 @@ button.feed-toggle { padding-top: 16px; }   /* room for the grip above the title
 .feed-title { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--text-3); }
 .feed-body { flex: 1; min-height: 0; overflow-y: auto; }
 .feed .str { font-size: 11px; font-weight: 700; color: var(--text-2); }
+.feed td.tm .gtime { display: block; font-family: var(--mono); line-height: 1.3; }   /* the goal's period, then its clock, under the team */
 .clip { width: 28px; height: 28px; border-radius: 4px; border: 1px solid var(--rule-strong); color: var(--text); display: flex; align-items: center; justify-content: center; }
 table.list tr.tint-me td, table.list tr.tint-me th { background: #0F2236; }
 table.list tr.tint-opp td, table.list tr.tint-opp th { background: #2A1A10; }

@@ -29,6 +29,9 @@ function periodName(number, type) {
   return type === 'OT' ? 'OT' : type === 'SO' ? 'SO' : ORD[number] || `P${number}`;
 }
 
+// A goal's game clock without its leading zero: "08:48" -> "8:48".
+const clockOf = (time) => (time || '').replace(/^0(?=\d:)/, '');
+
 function clockTime(iso) {
   return new Date(iso).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
 }
@@ -278,7 +281,7 @@ function GoalFeed({ goals, open: opened, onToggle, rail, now }) {
             const by = fp(g);
             const side = by.me ? 'me' : by.opp ? 'opp' : '';
             return html`<tr class=${`${side ? `tint-${side}` : ''} ${isNew(g) ? 'enter' : ''}`}>
-              <td><b>${g.team}</b></td>
+              <td class="tm"><b>${g.team}</b><span class="meta gtime">${periodName(g.period, g.period_type)}</span><span class="meta gtime">${clockOf(g.time)}</span></td>
               <td class="who"><div class="who-row"><${Photo} src=${g.scorer.photo} name=${g.scorer.name} size=${36} />
                 <div class="who-text"><span class="scorer">${g.scorer.name} <span class="meta">(${g.scorer.to_date})</span></span>
                 ${g.assists.map((a) => html`<span class="meta assists">${a.name}</span>`)}</div></div></td>
