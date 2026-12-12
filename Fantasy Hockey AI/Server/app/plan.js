@@ -375,14 +375,12 @@ export function Plan({ league, version, wide }) {
           </tr>`)}
         </tbody>
       </table>
-    </div>
-    <div class="legend"><span><span style="color: #9FD0FF">■</span> your pickup ⇄</span>
-      <span><span class="ghost-key"></span> ${shown ? `Plan ${shown}` : 'A plan'}'s pickup, ${wide ? 'click' : 'tap'} to add</span>
-      <span><span style="color: #FF9C9C">■</span> open slot +</span>
-      <span>${wide ? 'Click' : 'Tap'} a cell to choose who goes in; the picker lists the AI's picks first</span></div>`}`;
-  if (!wide) return html`${banner}${calendar}${picker}`;
+    </div>`}`;
+  // Today's moves, the week and plan chips and the days' header stay at the top; only the
+  // calendar's rows scroll (.plan-col).
+  if (!wide) return html`<div class="plan-col">${banner}${calendar}</div>${picker}`;
   return html`<div class="split">
-    <div class="split-main">${banner}${calendar}</div>
+    <div class="split-main plan-col">${banner}${calendar}</div>
     ${picker || html`<aside class="dock idle"><p class="foot">Click an open slot (+), one of your pickups (⇄) or a rostered player to choose who goes in that night.</p></aside>`}
   </div>`;
 }
