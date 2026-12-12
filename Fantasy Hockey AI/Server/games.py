@@ -70,6 +70,7 @@ FIRST_FACEOFF_S, PERIOD_REAL_S, INTERMISSION_S = 8 * 60, 37 * 60, 18 * 60
 RECENT_5V5_S = 600              # the lines' recent window: the last 10 minutes of 5v5
 MIN_UNIT_S = lineup_calc.MIN_SPECIAL_TEAMS_SECONDS   # shared ice a unit needs before it is shown
 PERIOD_S = lineup_calc.PERIOD_SECONDS
+CORRECTION_S = 60   # a corrected goal's clock time moves by seconds; two real goals 60 s apart are rare
 FORWARDS = set(lineup_calc.FORWARD_POSITIONS)
 STRENGTHS = {"ev": "EV", "pp": "PP", "sh": "SH"}
 TEAM_SUFFIX = re.compile(r"\(([A-Z]{2,3})\)\s*$")
@@ -239,11 +240,21 @@ class GoalClock:
             changed = False
             for game in data.get("games", []):
                 first_look = game["id"] not in self.games
+                keys = {goal_key(game, goal) for goal in game.get("goals", [])}
+                # Goals this game had that this copy doesn't: a goal the NHL has since corrected
+                # (its clock time or scorer; Raymond 2026-12-11 went 08:45 -> 08:46 -> 08:48 over
+                # 23 minutes) shows up under a new key and takes its old time, not the correction's.
+                vanished = [k for k in self.times if k.startswith(f"{game['id']}:") and k not in keys]
                 for goal in game.get("goals", []):
                     key = goal_key(game, goal)
                     if key not in self.times:
-                        self.times[key] = ((estimated_time(game, goal), False) if first_look or as_of is None
-                                           else (as_of, True))
+                        before = None if first_look else self._corrected_from(goal, vanished)
+                        if before:
+                            vanished.remove(before)
+                            self.times[key] = self.times.pop(before)
+                        else:
+                            self.times[key] = ((estimated_time(game, goal), False) if first_look or as_of is None
+                                               else (as_of, True))
                         changed = True
                 if first_look:
                     self.games.add(game["id"])
@@ -254,6 +265,20 @@ class GoalClock:
                     "games": sorted(self.games),
                     "goals": {k: [t.isoformat(), seen] for k, (t, seen) in self.times.items()}}),
                     encoding="utf-8")
+
+    @staticmethod
+    def _corrected_from(goal, vanished):
+        """The vanished key (same game) a new goal is a correction of: same period, clock within
+        CORRECTION_S, the nearest one. None when there's none: a goal of its own."""
+        period = (goal.get("periodDescriptor") or {}).get("number")
+        at = mmss(goal.get("timeInPeriod"))
+        near = []
+        for k in vanished:
+            _, k_period, k_min, k_sec, _ = k.split(":")
+            gap = abs(int(k_min) * 60 + int(k_sec) - at)
+            if k_period == str(period) and gap <= CORRECTION_S:
+                near.append((gap, k))
+        return min(near)[1] if near else None
 
     def time_of(self, game, goal) -> tuple:
         """(UTC time, whether it was seen arriving)."""
