@@ -350,7 +350,6 @@ table.list td.unit { font-weight: 600; color: var(--text-3); }
 .type-menu .btn { margin-top: 6px; }
 .feed table.list td { white-space: nowrap; }
 .feed table.list td.who { white-space: normal; height: auto; }
-.feed .when { font-family: var(--mono); }
 .feed table.list td.after span { display: block; line-height: 1.35; font-family: var(--mono); font-size: 12px; }   /* the score the goal made, then the points: yours over theirs */
 .feed table.list td.after .s { font-size: 13px; font-weight: 600; color: var(--text); }
 .feed .who-row { display: flex; align-items: center; gap: 7px; min-width: 0; }
