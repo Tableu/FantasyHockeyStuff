@@ -302,8 +302,6 @@ button.feed-toggle { padding-top: 16px; }   /* room for the grip above the title
 .feed-toggle .grip { position: absolute; top: 6px; left: 50%; transform: translateX(-50%); width: 36px; height: 4px; border-radius: 2px; background: #3A4A68; }
 .feed-title { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--text-3); }
 .feed-body { flex: 1; min-height: 0; overflow-y: auto; }
-.feed .str { font-size: 11px; font-weight: 700; color: var(--text-2); }
-.feed td.tm .gtime { display: block; font-family: var(--mono); line-height: 1.3; }   /* the goal's period, then its clock, under the team */
 .clip { width: 28px; height: 28px; border-radius: 4px; border: 1px solid var(--rule-strong); color: var(--text); display: flex; align-items: center; justify-content: center; }
 table.list tr.tint-me td, table.list tr.tint-me th { background: #0F2236; }
 table.list tr.tint-opp td, table.list tr.tint-opp th { background: #2A1A10; }
@@ -352,10 +350,12 @@ table.list td.unit { font-weight: 600; color: var(--text-3); }
 .type-menu .btn { margin-top: 6px; }
 .feed table.list td { white-space: nowrap; }
 .feed table.list td.who { white-space: normal; height: auto; }
-.feed table.list td.fp-both span { display: block; line-height: 1.3; }   /* a goal both sides score on: yours over theirs, not cut off */
+.feed .when { font-family: var(--mono); }
+.feed table.list td.after span { display: block; line-height: 1.35; font-family: var(--mono); font-size: 12px; }   /* the score the goal made, then the points: yours over theirs */
+.feed table.list td.after .s { font-size: 13px; font-weight: 600; color: var(--text); }
 .feed .who-row { display: flex; align-items: center; gap: 7px; min-width: 0; }
 .feed .who-text { min-width: 0; flex: 1; }
-.feed .scorer, .feed .assists { display: block; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.feed .scorer, .feed .assists, .feed .when { display: block; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 /* Matchup (matchup.js), as the design's Matchup artboard */
 .week-score { padding: 12px 12px 10px; border-bottom: 1px solid var(--rule); background: var(--ground-2); }

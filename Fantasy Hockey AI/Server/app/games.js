@@ -31,6 +31,11 @@ function periodName(number, type) {
 
 // A goal's game clock without its leading zero: "08:48" -> "8:48".
 const clockOf = (time) => (time || '').replace(/^0(?=\d:)/, '');
+// The score a goal made, the scoring team's first: "DET 1–4" (g.score is "NYR 4-1 DET", away first).
+const scoreAfter = (g) => {
+  const away = g.team === (g.score || '').split(' ')[0];
+  return `${g.team} ${away ? g.away_score : g.home_score}–${away ? g.home_score : g.away_score}`;
+};
 
 function clockTime(iso) {
   return new Date(iso).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
@@ -273,20 +278,18 @@ function GoalFeed({ goals, open: opened, onToggle, rail, now }) {
       <div class="feed-body">
         ${!rows.length ? html`<p class="foot">${goals.goals.length ? 'No fantasy goals yet.' : 'No goals yet today.'}</p>` : html`
         <table class="list fixed">
-          <colgroup><col style="width: 48px" /><col /><col style="width: 30px" /><col style="width: 58px" /><col style="width: 42px" /></colgroup>
-          ${open && html`<thead><tr><th scope="col">Tm</th>
-            <th scope="col">Scorer · assists</th><th scope="col">Str</th>
-            <th scope="col" class="n">FP</th><th scope="col"><span class="sr">Clip</span></th></tr></thead>`}
+          <colgroup><col /><col style="width: 74px" /><col style="width: 42px" /></colgroup>
+          ${open && html`<thead><tr><th scope="col">Scorer · assists</th>
+            <th scope="col" class="n">Score</th><th scope="col"><span class="sr">Clip</span></th></tr></thead>`}
           <tbody>${(open ? rows : rows.slice(0, 1)).map((g) => {
             const by = fp(g);
             const side = by.me ? 'me' : by.opp ? 'opp' : '';
             return html`<tr class=${`${side ? `tint-${side}` : ''} ${isNew(g) ? 'enter' : ''}`}>
-              <td class="tm"><b>${g.team}</b><span class="meta gtime">${periodName(g.period, g.period_type)}</span><span class="meta gtime">${clockOf(g.time)}</span></td>
               <td class="who"><div class="who-row"><${Photo} src=${g.scorer.photo} name=${g.scorer.name} size=${36} />
                 <div class="who-text"><span class="scorer">${g.scorer.name} <span class="meta">(${g.scorer.to_date})</span></span>
-                ${g.assists.map((a) => html`<span class="meta assists">${a.name}</span>`)}</div></div></td>
-              <td class="str">${g.strength}</td>
-              <td class=${`n ${by.me && by.opp ? 'fp-both' : ''}`}>${by.me ? html`<span class="you">${signed(by.me)}</span>` : ''}${by.me && by.opp ? ' ' : ''}${by.opp ? html`<span class="opp">${signed(by.opp)}</span>` : ''}</td>
+                <span class="meta assists">${g.assists.length ? g.assists.map((a) => a.name).join(', ') : 'Unassisted'}</span>
+                <span class="meta when">${periodName(g.period, g.period_type)} ${clockOf(g.time)} · ${g.strength}</span></div></div></td>
+              <td class="n after"><span class="s">${scoreAfter(g)}</span>${by.me ? html`<span class="you">${signed(by.me)}</span>` : ''}${by.opp ? html`<span class="opp">${signed(by.opp)}</span>` : ''}</td>
               <td>${g.clip && html`<a class="clip" href=${g.clip} target="_blank" rel="noopener" aria-label=${`Highlight: ${g.scorer.name}`}>
                 <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4v16l13-8z"></path></svg></a>`}</td>
             </tr>`;
