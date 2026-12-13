@@ -1,0 +1,3 @@
+# Files that run on the Linux VPS keep LF line endings in a Windows checkout (core.autocrlf=true).
+*.sh        text eol=lf
+quadlet/*   text eol=lf

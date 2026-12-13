@@ -1,0 +1,29 @@
+# The plan server's image (Fantasy Hockey AI/Server/Dockerfile) is built from the repo root. Only the
+# code the server and its daily jobs run goes in: everything else is left out, then the data, secrets
+# and the server's own files inside those folders, which on the VPS are mounted from /srv/fh/
+# (Server/deploy/README.md). Season/ is left out on purpose: the server never imports it.
+*
+!pipeline
+!Fantasy Hockey AI/Core
+!Fantasy Hockey AI/Decisions
+!Fantasy Hockey AI/ModelFeatures
+!Fantasy Hockey AI/Projections
+!Fantasy Hockey AI/Server
+!Fantasy Hockey AI/Simulation
+
+**/__pycache__
+**/*.pyc
+**/.pytest_cache
+**/databaseCredentials.txt
+pipeline/data
+pipeline/logs
+pipeline/ProjectionSheets
+Fantasy Hockey AI/ModelFeatures/data
+Fantasy Hockey AI/Projections/models
+Fantasy Hockey AI/Projections/reports
+Fantasy Hockey AI/Simulation/reports
+Fantasy Hockey AI/Server/.env
+Fantasy Hockey AI/Server/dbseed
+Fantasy Hockey AI/Server/dev
+Fantasy Hockey AI/Server/reports
+Fantasy Hockey AI/Server/state

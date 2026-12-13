@@ -883,6 +883,12 @@ def make_app(worker: Worker) -> FastAPI:
         shown = [job.view(mine=mine) for job in reversed(list(worker.jobs.values()))]
         return [{**v, "lines": []} for v in shown if v["mine"]]
 
+    @app.get("/health")
+    def health():
+        """Up and answering, for anyone: deploy/deploy.sh waits on it after a restart (/status needs
+        a caller with a league)."""
+        return {"ok": True, "day": worker.day().isoformat()}
+
     @app.get("/status")
     def status(league: str | None = None):
         chosen, planner, args = worker.league(league), worker.planner, worker.args

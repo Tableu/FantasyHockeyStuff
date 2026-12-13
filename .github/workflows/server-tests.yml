@@ -1,17 +1,23 @@
-# The plan server's offline tests, inside the production image (Fantasy Hockey AI/Server/Dockerfile),
-# so a dependency missing from requirements.txt fails here rather than on the server. No secrets,
-# no platform reads, no deploy: a push never reaches the live server.
+# The plan server's offline tests, inside the server image (Fantasy Hockey AI/Server/Dockerfile, built
+# from the repo root), so a dependency missing from requirements.txt fails here rather than on the
+# server. On a green push to main, the production image (the code baked in) goes to GHCR as
+# ghcr.io/tableu/fantasy-hockey-server:<commit sha> and :main. No secrets, no platform reads, no
+# deploy: a push never reaches the live server -- the Deploy workflow (deploy.yml) does, by hand.
 name: server-tests
 
 on:
   push:
-    paths: ["Fantasy Hockey AI/**", ".github/workflows/server-tests.yml"]
+    paths: ["Fantasy Hockey AI/**", "pipeline/**", ".dockerignore", ".github/workflows/server-tests.yml"]
   pull_request:
-    paths: ["Fantasy Hockey AI/**", ".github/workflows/server-tests.yml"]
+    paths: ["Fantasy Hockey AI/**", "pipeline/**", ".dockerignore", ".github/workflows/server-tests.yml"]
   workflow_dispatch:
 
 permissions:
   contents: read
+  packages: write
+
+env:
+  IMAGE: ghcr.io/tableu/fantasy-hockey-server
 
 jobs:
   tests:
@@ -25,7 +31,9 @@ jobs:
       - name: Build the server image
         uses: docker/build-push-action@v6
         with:
-          context: "Fantasy Hockey AI/Server"
+          context: .
+          file: "Fantasy Hockey AI/Server/Dockerfile"
+          target: base
           tags: fantasy-hockey-server:ci
           load: true
           cache-from: type=gha
@@ -37,3 +45,24 @@ jobs:
             pip install -q pytest httpx &&
             python -m pytest tests -q -p no:cacheprovider &&
             python sync_league_settings.py --check'
+
+      - name: Log in to GHCR
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Push the production image
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: "Fantasy Hockey AI/Server/Dockerfile"
+          target: prod
+          push: true
+          tags: |
+            ${{ env.IMAGE }}:${{ github.sha }}
+            ${{ env.IMAGE }}:main
+          cache-from: type=gha

@@ -1,0 +1,27 @@
+# The plan server and its daily jobs (the image's CMD: server.py --jobs, no copy-back).
+# Image: whatever deploy.sh last tagged localhost/fantasy-hockey-server:live (a GHCR build).
+# Root file system read-only: everything it writes goes to /data (/srv/fh/data) -- see README.md.
+[Unit]
+Description=Fantasy hockey plan server
+Requires=fh-db.service
+After=fh-db.service
+
+[Container]
+ContainerName=server
+Image=localhost/fantasy-hockey-server:live
+Network=fh.network
+Environment=NHLSTATS_DB_SERVER=db,1433
+ReadOnly=true
+Tmpfs=/tmp
+Volume=/srv/fh/data:/data:Z
+Volume=/srv/fh/secrets:/secrets:ro,Z
+# From the VPS only (deploy.sh's /health check, an SSH tunnel from the PC); the public way in is the tunnel.
+PublishPort=127.0.0.1:8000:8000
+PodmanArgs=--memory=1g --memory-swap=3g --cpus=2
+
+[Service]
+Restart=always
+TimeoutStartSec=120
+
+[Install]
+WantedBy=default.target

@@ -1,0 +1,3 @@
+# The three containers' network: each reaches the others by container name (db, server).
+[Network]
+NetworkName=fh

@@ -1,0 +1,17 @@
+# The Cloudflare Tunnel: tableuhockey.ca -> http://server:8000. TUNNEL_TOKEN in /srv/fh/secrets/.env,
+# the same token the PC used. NEVER run it while the PC's tunnel runs: two connectors on one token
+# and Cloudflare splits visitors between two servers. Installed but not enabled until the cutover.
+[Unit]
+Description=Fantasy hockey Cloudflare Tunnel
+Requires=fh-server.service
+After=fh-server.service
+
+[Container]
+ContainerName=tunnel
+Image=docker.io/cloudflare/cloudflared:2025.9.1
+Network=fh.network
+EnvironmentFile=/srv/fh/secrets/.env
+Exec=tunnel --no-autoupdate run
+
+[Service]
+Restart=always

@@ -8,6 +8,9 @@ engine those refreshes run -- the live runner, the plan pass, the platform adapt
 too (it was Live/; see "The engine" below), and the desktop windows are gone but for the draft
 tools (Desktop/).
 
+Moving to the cPanel VPS under Podman (2026-12-12): the production image, the quadlet units, the
+deploy and the PC's data push and nightly database pull are in deploy/ (deploy/README.md).
+
 ## The server
 
     python server.py                    # the users' leagues, today, http://127.0.0.1:8000

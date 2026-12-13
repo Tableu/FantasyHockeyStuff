@@ -34,7 +34,9 @@ PROJECTIONS = SIBLINGS / "Projections"
 LOGS = PIPELINE / "logs" / "live"
 # job -> the scheduled time it last ran for (FH_STATE_DIR: a test server's own state folder)
 STATE = Path(os.environ.get("FH_STATE_DIR") or HERE / "state") / "scheduled_jobs.json"
-PC_DB = "host.docker.internal"                     # the PC's SQL Server, as the container reaches it
+# The PC's SQL Server, as the container reaches it, which the nightly copies its database back into.
+# Empty (the VPS image sets FH_COPY_BACK_TARGET=""): no copy-back -- the PC pulls (deploy/pull_db.ps1).
+PC_DB = os.environ.get("FH_COPY_BACK_TARGET", "host.docker.internal")
 
 # In the order a catch-up runs them: the database jobs never overlap (one worker), nightly first.
 JOBS = {
@@ -118,7 +120,7 @@ def run(name: str, day: dt.date, echo, db_server: str | None = None) -> None:
     when not the PC's, is (the cutover, 2026-10-15)."""
     env = {**os.environ, "PYTHONIOENCODING": "utf-8"}
     own = os.environ.get("NHLSTATS_DB_SERVER")
-    copy_from = own if not db_server and own and own != PC_DB else None
+    copy_from = own if PC_DB and not db_server and own and own != PC_DB else None
     if db_server:
         env["NHLSTATS_DB_SERVER"] = db_server
     LOGS.mkdir(parents=True, exist_ok=True)

@@ -1,0 +1,28 @@
+# The database: SQL Server 2025 Express, the only writer of NHLStats once the VPS is live.
+# Its files are /srv/fh/mssql (kept across restarts and image updates). The admin password is
+# MSSQL_SA_PASSWORD in /srv/fh/secrets/.env. Reachable from the VPS itself on 127.0.0.1:14330
+# (the PC's nightly pull comes in over SSH to it); the server uses db,1433.
+[Unit]
+Description=Fantasy hockey database (SQL Server Express)
+
+[Container]
+ContainerName=db
+Image=mcr.microsoft.com/mssql/server:2025-latest
+Network=fh.network
+Environment=ACCEPT_EULA=Y
+Environment=MSSQL_PID=Express
+Environment=TZ=America/Vancouver
+EnvironmentFile=/srv/fh/secrets/.env
+# :U gives the files to the container's mssql user (uid 10001) inside the rootless user namespace;
+# :Z labels them for SELinux (AlmaLinux/CloudLinux enforce it).
+Volume=/srv/fh/mssql:/var/opt/mssql:U,Z
+Volume=/srv/fh/dbseed:/seed:Z
+PublishPort=127.0.0.1:14330:1433
+PodmanArgs=--memory=2g
+
+[Service]
+Restart=always
+TimeoutStartSec=600
+
+[Install]
+WantedBy=default.target
