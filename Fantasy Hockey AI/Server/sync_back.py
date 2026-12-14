@@ -53,6 +53,13 @@ GAME_TABLES = [
     ("Game.Games", "GameID = ?"),
 ]
 GAME_TABLE_NAMES = {table for table, _ in GAME_TABLES}
+# Derived tables whose ids nothing points at: copied without their ids, the target numbering them.
+# The pipeline recomputes them on either side (a backfill on the PC, 2026-12-13), and each side's
+# own numbers then overlap the other's -- a copy with the source's ids collided on the primary key
+# (the 2026-12-14 nightly). Games, plays and shots keep theirs (foreign keys point at them), and
+# so do import runs (the copy's watermark).
+RENUMBERED = {"Analytics.ShotExpectedGoals", "Game.PlayOnIcePlayers", "Analytics.GoalieGameAdvancedStats",
+              "Analytics.PlayerGameAdvancedStats", "Analytics.PlayerGameOnIceStats"}
 # How long a login is retried, and how often (connect).
 CONNECT_WAIT_S, CONNECT_RETRY_S = 300, 15
 
@@ -104,17 +111,24 @@ class Table:
     def select(self, where="1 = 1") -> str:
         return f"SELECT {', '.join(f'[{c}]' for c in self.columns)} FROM {self.name} WHERE {where}"
 
-    def insert(self, cursor, rows):
+    def insert(self, cursor, rows, keep_ids=True):
+        """`keep_ids` False: the identity column left out, the target numbering the rows."""
         if not rows:
             return
-        cols = ", ".join(f"[{c}]" for c in self.columns)
-        marks = ", ".join("?" for _ in self.columns)
-        if self.identity:
+        columns = list(self.columns)
+        if self.identity and not keep_ids:
+            drop = columns.index(self.identity)
+            columns.pop(drop)
+            rows = [tuple(r)[:drop] + tuple(r)[drop + 1:] for r in rows]
+        cols = ", ".join(f"[{c}]" for c in columns)
+        marks = ", ".join("?" for _ in columns)
+        explicit = self.identity and keep_ids
+        if explicit:
             cursor.execute(f"SET IDENTITY_INSERT {self.name} ON")
         cursor.fast_executemany = True
         cursor.executemany(f"INSERT INTO {self.name} ({cols}) VALUES ({marks})", [tuple(r) for r in rows])
         cursor.fast_executemany = False
-        if self.identity:
+        if explicit:
             cursor.execute(f"SET IDENTITY_INSERT {self.name} OFF")
 
 
@@ -207,7 +221,7 @@ def copy_game(src, tgt, game_id: int, tables: dict) -> int:
         table = tables[name]
         src.execute(table.select(where), game_id)
         rows = src.fetchall()
-        table.insert(tgt, rows)
+        table.insert(tgt, rows, keep_ids=name not in RENUMBERED)
         copied += len(rows)
     return copied
 
