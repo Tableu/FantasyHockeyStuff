@@ -1,0 +1,5 @@
+pyodbc>=5.0
+pandas>=2.2
+pyarrow>=17
+lightgbm>=4.5
+scikit-learn>=1.5

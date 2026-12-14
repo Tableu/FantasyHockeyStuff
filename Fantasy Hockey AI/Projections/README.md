@@ -276,10 +276,8 @@ are unaffected**, which is what draft and trade logic mostly consume.
 
 ### Known gaps
 
-- **No aging curve.** Section 4 asks for one and the feature table carries no birthdate, so
-  adding it is a `ModelFeatures/` change rather than something to fake here.
-- **Rookies get the positional prior and nothing else.** Draft pedigree and AHL production
-  are the priors Section 4 wants for small samples; neither is in the database today.
+- ~~No aging curve~~ and ~~rookies get the positional prior and nothing else~~: both shipped
+  2026-10-03 (see "Aging, and a rookie build" above).
 - Windows are fitted and scored on overlapping rows thinned to one per player per week, so
   the effective sample is smaller than the row count suggests.
 
@@ -546,6 +544,12 @@ system, which was exactly the kind of league assumption that does not belong in 
 `predict.py` clamps the pair in the rare case the two independent fits sum above 1.
 
 ## Known limits
+
+- **Stat fixes (2026-12-13, plan stat-verification).** The on-ice, goalie and xG inputs were
+  corrected (on-ice goal attribution, goalie shots against = on goal, a fitted xG model) and the
+  models retrained on them. Accuracy A/B: neutral (per-game fantasy-point MSE within 0.1%, ROS
+  RMSE 36.78 -> 36.74 deciding on 2024-25, 35.59 -> 35.67 confirming on 2025-26, all inside seed
+  and bootstrap noise); shipped on correctness, models and data together.
 
 - **Three seasons.** 2023-24 has no `prev_*` columns, since 2022-23 is not ingested; LightGBM
   splits on the NaN natively. Backfilling further seasons is a re-run of

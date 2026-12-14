@@ -44,12 +44,20 @@ def count_faceoffs(plays_raw: list) -> dict:
     return counts
 
 
+def _has_plus_minus(cursor) -> bool:
+    """Stats.PlayerGameStats.PlusMinus exists only where the stat-verification change has been
+    applied (the copy first, the live databases at cutover); elsewhere it is simply not written."""
+    cursor.execute("SELECT COL_LENGTH('Stats.PlayerGameStats', 'PlusMinus')")
+    return cursor.fetchone()[0] is not None
+
+
 def sync_player_game_stats(
     cursor, game_id: int, boxscore: dict, team_id_by_nhl: dict, player_id_by_nhl: dict, faceoff_counts: dict,
 ) -> None:
     stats_block = boxscore["playerByGameStats"]
     sides = (("homeTeam", boxscore["homeTeam"]["id"]), ("awayTeam", boxscore["awayTeam"]["id"]))
     last_period_type = field_map.game_outcome_fields(boxscore)["last_period_type"]
+    plus_minus = _has_plus_minus(cursor)
 
     for side_key, team_nhl_id in sides:
         side = stats_block[side_key]
@@ -76,6 +84,7 @@ def sync_player_game_stats(
                         "FaceoffWins": wins, "FaceoffLosses": losses,
                         "TimeOnIceSeconds": f["time_on_ice_seconds"],
                         "PowerPlayGoals": f["power_play_goals"],
+                        **({"PlusMinus": f["plus_minus"]} if plus_minus else {}),
                     },
                 )
 

@@ -5,13 +5,20 @@ Must run AFTER calc.on_ice_stats for the same game: IndividualCorsiForPct is def
 natural single-player definition of Corsi-against), which reads PlayerGameOnIceStats.
 """
 
+import os
+
 from nhl_pipeline import db
-from nhl_pipeline.calc import situation_resolver
+from nhl_pipeline.calc import chances, situation_resolver
 
 
 def compute_and_store(cursor, game_id: int, corsi_calc_version_id: int, xg_calc_version_id: int, unmapped_codes: set) -> None:
     cursor.execute("SELECT HomeTeamID, AwayTeamID FROM Game.Games WHERE GameID = ?", game_id)
     home_team_id, _away_team_id = cursor.fetchone()
+    # NHL_PRUNE_REMOVED=1: the game's rows are replaced whole, so a player/situation that no longer
+    # has an event (a removed play, a changed on-ice rule) does not keep a stale row.
+    if os.environ.get("NHL_PRUNE_REMOVED") == "1":
+        cursor.execute("DELETE FROM Analytics.PlayerGameAdvancedStats WHERE GameID = ? AND CalculationVersionID = ?",
+                       game_id, corsi_calc_version_id)
 
     code_map = situation_resolver.load_situation_code_map(cursor)
     situations_by_strength = situation_resolver.load_situations_by_strength(cursor)
@@ -29,6 +36,8 @@ def compute_and_store(cursor, game_id: int, corsi_calc_version_id: int, xg_calc_
         xg_calc_version_id, game_id,
     )
     shots = cursor.fetchall()
+    with_chances = chances.enabled()
+    chance_by_shot = chances.for_game(cursor, game_id) if with_chances else {}
 
     accumulators: dict = {}
     for shot in shots:
@@ -40,9 +49,13 @@ def compute_and_store(cursor, game_id: int, corsi_calc_version_id: int, xg_calc_
         for bucket in {situation_id, all_situation_id}:
             key = (shot.ShooterPlayerID, bucket)
             acc = accumulators.setdefault(
-                key, {"team_id": shot.TeamID, "corsi": 0, "fenwick": 0, "shots": 0, "goals": 0, "xg": 0.0}
+                key, {"team_id": shot.TeamID, "corsi": 0, "fenwick": 0, "shots": 0, "goals": 0, "xg": 0.0, "sc": 0, "hd": 0}
             )
             acc["corsi"] += 1
+            chance = chance_by_shot.get(shot.ShotID)
+            if chance:
+                acc["sc"] += chance[0]
+                acc["hd"] += chance[1]
             if not shot.IsBlocked:
                 acc["fenwick"] += 1
                 acc["xg"] += float(shot.ExpectedGoals or 0)
@@ -74,5 +87,6 @@ def compute_and_store(cursor, game_id: int, corsi_calc_version_id: int, xg_calc_
                 "IndividualShots": acc["shots"], "IndividualGoals": acc["goals"],
                 "IndividualExpectedGoals": round(acc["xg"], 4),
                 "IndividualCorsiForPct": corsi_pct, "ShootingPercentage": shooting_pct,
+                **({"IndividualScoringChances": acc["sc"], "IndividualHighDangerChances": acc["hd"]} if with_chances else {}),
             },
         )

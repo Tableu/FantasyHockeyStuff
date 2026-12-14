@@ -1,0 +1,72 @@
+{
+  "version": "fit_v2",
+  "fit_seasons": [
+    "2023-24",
+    "2024-25",
+    "2025-26"
+  ],
+  "rounds": 268,
+  "params": {
+    "objective": "binary",
+    "learning_rate": 0.05,
+    "num_leaves": 31,
+    "min_data_in_leaf": 200,
+    "feature_fraction": 0.9,
+    "bagging_fraction": 0.9,
+    "bagging_freq": 1,
+    "lambda_l2": 1.0,
+    "verbose": -1,
+    "seed": 7
+  },
+  "features": [
+    "distance",
+    "angle",
+    "x",
+    "abs_y",
+    "shot_type",
+    "shooter_skaters",
+    "defender_skaters",
+    "empty_net_against",
+    "own_net_empty",
+    "prev_type",
+    "prev_same_team",
+    "prev_seconds",
+    "prev_distance",
+    "prev_x",
+    "rebound",
+    "rush",
+    "period_ot"
+  ],
+  "categorical": [
+    "shot_type",
+    "prev_type"
+  ],
+  "shot_types": [
+    "wrist",
+    "snap",
+    "slap",
+    "backhand",
+    "tip-in",
+    "deflected",
+    "wrap-around",
+    "bat",
+    "poke",
+    "between-legs",
+    "cradle",
+    "other"
+  ],
+  "prev_types": [
+    "shot-on-goal",
+    "missed-shot",
+    "blocked-shot",
+    "goal",
+    "faceoff",
+    "hit",
+    "giveaway",
+    "takeaway",
+    "other"
+  ],
+  "train_shots": 339167,
+  "train_goals": 24073,
+  "train_xg": 24070.0
+}

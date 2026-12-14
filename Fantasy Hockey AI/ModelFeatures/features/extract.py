@@ -121,7 +121,9 @@ def team_games(cursor, season_ids: list) -> pd.DataFrame:
                    SUM(CASE WHEN s.IsGoal = 1 THEN 1 ELSE 0 END) AS goals,
                    SUM(ISNULL(xg.ExpectedGoals, 0)) AS xg
             FROM Game.Shots s
+            -- The active XG version only: an inactive one kept for a rollback would double count.
             LEFT JOIN Analytics.ShotExpectedGoals xg ON xg.ShotID = s.ShotID
+                 AND xg.CalculationVersionID = (SELECT CalculationVersionID FROM Analytics.CalculationVersions WHERE MetricCode = 'XG' AND IsActive = 1)
             WHERE s.ShotEventType IN ({",".join("'" + e + "'" for e in SHOT_EVENTS)})
             GROUP BY s.GameID, s.TeamID
         ),
@@ -242,6 +244,7 @@ def goalie_games(cursor, season_ids: list) -> pd.DataFrame:
         FROM Analytics.GoalieGameAdvancedStats a
         JOIN Game.Games g ON g.GameID = a.GameID
         WHERE g.SeasonID IN ({{seasons}}) AND a.SituationID = {SITUATION_ALL}
+          AND a.CalculationVersionID = (SELECT CalculationVersionID FROM Analytics.CalculationVersions WHERE MetricCode = 'XG' AND IsActive = 1)   -- rows are keyed by XG version
         ORDER BY a.GoaliePlayerID, g.GameDate, a.GameID
     """, season_ids)
 

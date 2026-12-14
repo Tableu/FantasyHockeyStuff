@@ -4,6 +4,7 @@ data/
 AggregateWorkbook/googleSheetsCredentials.json
 AggregateWorkbook/databaseCredentials.txt
 Fantasy Hockey AI/ModelFeatures/databaseCredentials.txt
+Fantasy Hockey AI/ShotModel/databaseCredentials.txt
 ai_assistant/clips/
 __pycache__/
 *.pyc

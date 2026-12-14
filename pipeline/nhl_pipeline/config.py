@@ -27,7 +27,10 @@ def load_db_config(path: Path = CREDENTIALS_PATH) -> dict:
     # NHLSTATS_DB_SERVER replaces the file's -S: in the test container the PC's SQL Server is
     # host.docker.internal, not the file's localhost (Fantasy Hockey AI/Server/README.md).
     server = os.environ.get("NHLSTATS_DB_SERVER") or args.S
-    return {"server": server, "user": args.U, "password": args.P, "database": args.d}
+    # NHLSTATS_DB_NAME replaces the file's -d: a scratch copy of the database on the same server
+    # (plan stat-verification: the on-ice / goalie / xG fixes are rebuilt on NHLStats_fix first).
+    database = os.environ.get("NHLSTATS_DB_NAME") or args.d
+    return {"server": server, "user": args.U, "password": args.P, "database": database}
 
 
 def build_connection_string(cfg: dict) -> str:

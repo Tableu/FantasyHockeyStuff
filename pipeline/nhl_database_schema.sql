@@ -429,6 +429,7 @@ CREATE TABLE Stats.PlayerGameStats
     PowerPlayAssists        SMALLINT NULL,
     ShortHandedGoals        SMALLINT NULL,
     ShortHandedAssists      SMALLINT NULL,
+    PlusMinus               SMALLINT NULL,     -- skaters, from the boxscore (plan stat-verification, 2026-12-13)
     -- Goalies only; NULL for every skater row. Taken straight from the boxscore, which is
     -- the only source for Decision and IsStarter -- nothing else in the database records
     -- who got the win or who officially started. ShotsAgainst/Saves/GoalsAgainst are also

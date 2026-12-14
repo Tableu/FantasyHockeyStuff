@@ -7,9 +7,10 @@ always safe to re-run.
 
 import json
 import logging
+import os
 from datetime import date, datetime, timedelta
 
-from nhl_pipeline.api import boxscore, schedule
+from nhl_pipeline.api import boxscore, play_by_play, schedule
 from nhl_pipeline.orchestration.logging_utils import needs_ingestion
 from nhl_pipeline.orchestration.pipeline import TERMINAL_STAGE
 
@@ -42,6 +43,59 @@ def stats_corrected(cursor, nhl_game_id: int) -> bool:
     changed = now.get("playerByGameStats") != json.loads(row[0]).get("playerByGameStats")
     if changed:
         log.info("Game %s: stat lines changed since ingestion", nhl_game_id)
+    return changed
+
+
+# What a play is, for "has the NHL changed this game's play-by-play": the event, its time, strength,
+# place and people. Deliberately not the highlight-clip fields, which the NHL fills in hours after
+# a goal and would make every recent game look corrected.
+_PLAY_DETAIL_KEYS = (
+    "eventOwnerTeamId", "xCoord", "yCoord", "zoneCode", "shotType", "reason", "typeCode", "descKey",
+    "duration", "shootingPlayerId", "scoringPlayerId", "goalieInNetId", "blockingPlayerId",
+    "assist1PlayerId", "assist2PlayerId", "hittingPlayerId", "hitteePlayerId", "committedByPlayerId",
+    "drawnByPlayerId", "winningPlayerId", "losingPlayerId", "playerId",
+)
+
+
+def _play_fingerprint(pbp: dict) -> list:
+    out = []
+    for play in pbp.get("plays", []):
+        details = play.get("details") or {}
+        out.append((
+            play.get("eventId"), play.get("typeDescKey"), (play.get("periodDescriptor") or {}).get("number"),
+            play.get("timeInPeriod"), play.get("situationCode"),
+            tuple(details.get(k) for k in _PLAY_DETAIL_KEYS),
+        ))
+    return sorted(out, key=lambda r: (r[0] is None, r[0]))
+
+
+def play_by_play_corrected(cursor, nhl_game_id: int) -> bool:
+    """Whether the NHL's play-by-play now differs from the one last ingested: an event added,
+    removed or changed with no change to anyone's box-score line, which stats_corrected cannot see
+    (2026-27 to Dec 12: 21 of 518 games changed after their last read; plan stat-verification).
+    On only with NHL_PRUNE_REMOVED=1, which is what lets the re-read take removed events out.
+    A failed read is no change; the next run asks again."""
+    if os.environ.get("NHL_PRUNE_REMOVED") != "1":
+        return False
+    cursor.execute(
+        """
+        SELECT r.RawJSON FROM Ingestion.RawApiResponses r
+        JOIN Game.Games g ON g.GameID = r.GameID
+        WHERE g.NHLGameID = ? AND r.EndpointType = 'PLAY_BY_PLAY'
+        """,
+        nhl_game_id,
+    )
+    row = cursor.fetchone()
+    if row is None:
+        return True
+    try:
+        now = play_by_play.get_play_by_play(nhl_game_id)
+    except Exception:
+        log.exception("Could not check game %s for play-by-play corrections", nhl_game_id)
+        return False
+    changed = _play_fingerprint(now) != _play_fingerprint(json.loads(row[0]))
+    if changed:
+        log.info("Game %s: play-by-play changed since ingestion", nhl_game_id)
     return changed
 
 
@@ -92,4 +146,5 @@ def discover_games(cursor, season_cfg: dict, season_id: int, lookback_days: int 
         (game, date_str)
         for game, date_str in candidates
         if needs_ingestion(cursor, game["id"], [TERMINAL_STAGE]) or stats_corrected(cursor, game["id"])
+        or play_by_play_corrected(cursor, game["id"])
     ]

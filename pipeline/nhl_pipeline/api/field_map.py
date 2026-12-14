@@ -197,6 +197,7 @@ def skater_boxscore_fields(row: dict) -> dict:
         "penalty_minutes": row.get("pim"),
         "time_on_ice_seconds": parse_clock(row.get("toi")),
         "power_play_goals": row.get("powerPlayGoals"),
+        "plus_minus": row.get("plusMinus"),
     }
 
 
