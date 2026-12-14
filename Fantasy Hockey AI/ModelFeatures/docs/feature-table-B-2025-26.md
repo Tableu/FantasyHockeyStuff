@@ -156,8 +156,8 @@ Each feature is computable at the daily lineup lock: see `features/base.py` for 
 | `mean_p1_ev_seconds_l5` | 96.4% | Mean period-1 even-strength seconds over the previous 5 games played: a depth-chart proxy. |
 | `mean_oi_cf_pct_5v5_l5` | 96.4% | Mean on-ice 5v5 Corsi-for share over the previous 5 games played. |
 | `mean_oi_xgf_pct_5v5_l5` | 96.4% | Mean on-ice 5v5 expected-goals share over the previous 5 games played. |
-| `mean_oi_sh_pct_5v5_l5` | 96.3% | Mean on-ice 5v5 shooting percentage over the previous 5 games played. |
-| `mean_oi_pdo_5v5_l5` | 96.2% | Mean on-ice 5v5 PDO over the previous 5 games played. |
+| `mean_oi_sh_pct_5v5_l5` | 96.2% | Mean on-ice 5v5 shooting percentage over the previous 5 games played. |
+| `mean_oi_pdo_5v5_l5` | 96.1% | Mean on-ice 5v5 PDO over the previous 5 games played. |
 | `mean_toi_l10` | 96.4% | Mean toi seconds per game over the previous 10 games played. |
 | `mean_ev_toi_l10` | 96.4% | Mean ev toi seconds per game over the previous 10 games played. |
 | `mean_pp_toi_l10` | 96.4% | Mean pp toi seconds per game over the previous 10 games played. |
@@ -165,7 +165,7 @@ Each feature is computable at the daily lineup lock: see `features/base.py` for 
 | `mean_p1_ev_seconds_l10` | 96.4% | Mean period-1 even-strength seconds over the previous 10 games played: a depth-chart proxy. |
 | `mean_oi_cf_pct_5v5_l10` | 96.4% | Mean on-ice 5v5 Corsi-for share over the previous 10 games played. |
 | `mean_oi_xgf_pct_5v5_l10` | 96.4% | Mean on-ice 5v5 expected-goals share over the previous 10 games played. |
-| `mean_oi_sh_pct_5v5_l10` | 96.3% | Mean on-ice 5v5 shooting percentage over the previous 10 games played. |
+| `mean_oi_sh_pct_5v5_l10` | 96.2% | Mean on-ice 5v5 shooting percentage over the previous 10 games played. |
 | `mean_oi_pdo_5v5_l10` | 96.2% | Mean on-ice 5v5 PDO over the previous 10 games played. |
 | `mean_toi_l20` | 96.4% | Mean toi seconds per game over the previous 20 games played. |
 | `mean_ev_toi_l20` | 96.4% | Mean ev toi seconds per game over the previous 20 games played. |
@@ -174,7 +174,7 @@ Each feature is computable at the daily lineup lock: see `features/base.py` for 
 | `mean_p1_ev_seconds_l20` | 96.4% | Mean period-1 even-strength seconds over the previous 20 games played: a depth-chart proxy. |
 | `mean_oi_cf_pct_5v5_l20` | 96.4% | Mean on-ice 5v5 Corsi-for share over the previous 20 games played. |
 | `mean_oi_xgf_pct_5v5_l20` | 96.4% | Mean on-ice 5v5 expected-goals share over the previous 20 games played. |
-| `mean_oi_sh_pct_5v5_l20` | 96.3% | Mean on-ice 5v5 shooting percentage over the previous 20 games played. |
+| `mean_oi_sh_pct_5v5_l20` | 96.2% | Mean on-ice 5v5 shooting percentage over the previous 20 games played. |
 | `mean_oi_pdo_5v5_l20` | 96.2% | Mean on-ice 5v5 PDO over the previous 20 games played. |
 | `mean_toi_std` | 96.4% | Mean toi seconds per game over the season to date. |
 | `mean_ev_toi_std` | 96.4% | Mean ev toi seconds per game over the season to date. |
@@ -183,7 +183,7 @@ Each feature is computable at the daily lineup lock: see `features/base.py` for 
 | `mean_p1_ev_seconds_std` | 96.4% | Mean period-1 even-strength seconds over the season to date: a depth-chart proxy. |
 | `mean_oi_cf_pct_5v5_std` | 96.4% | Mean on-ice 5v5 Corsi-for share over the season to date. |
 | `mean_oi_xgf_pct_5v5_std` | 96.4% | Mean on-ice 5v5 expected-goals share over the season to date. |
-| `mean_oi_sh_pct_5v5_std` | 96.3% | Mean on-ice 5v5 shooting percentage over the season to date. |
+| `mean_oi_sh_pct_5v5_std` | 96.2% | Mean on-ice 5v5 shooting percentage over the season to date. |
 | `mean_oi_pdo_5v5_std` | 96.2% | Mean on-ice 5v5 PDO over the season to date. |
 | `gp_l5` | 96.4% | Games the player played in the previous 5 games played -- how much history the window has. |
 | `gp_l10` | 96.4% | Games the player played in the previous 10 games played -- how much history the window has. |
