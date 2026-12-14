@@ -1,0 +1,2 @@
+# LightGBM model files must keep LF line endings (CRLF breaks the parser)
+**/models/*.txt text eol=lf
