@@ -4,8 +4,8 @@ NHL_PRUNE_REMOVED=1 (plan stat-verification, 2026-12-13) also deletes the plays 
 taken out of the game, with their shots, goals, on-ice players and xG: re-reading a corrected game
 used to only add and update, so a removed event stayed forever. In 2026-27 to Dec 12 that left 61
 shot attempts (48 at 5v5, in 51 games) that are in neither the stored nor the current feed, most
-of the gap between our 5v5 attempts and Natural Stat Trick's. Off by default until the stat fixes
-are cut over together.
+of the gap between our 5v5 attempts and Natural Stat Trick's. On by default since the cutover
+(2026-12-13); NHL_PRUNE_REMOVED=0 turns it off.
 """
 
 import os
@@ -37,7 +37,7 @@ def sync_plays(cursor, game_id: int, plays_raw: list, team_id_by_nhl: dict, play
             },
         )
 
-    if os.environ.get("NHL_PRUNE_REMOVED") == "1":
+    if os.environ.get("NHL_PRUNE_REMOVED", "1") == "1":
         prune_removed(cursor, game_id, {int(field_map.play_fields(p)["nhl_play_id"]) for p in plays_raw})
 
     cursor.execute("SELECT NHLPlayID, PlayID FROM Game.Plays WHERE GameID = ?", game_id)

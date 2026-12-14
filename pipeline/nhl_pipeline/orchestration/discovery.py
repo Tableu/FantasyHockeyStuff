@@ -75,7 +75,7 @@ def play_by_play_corrected(cursor, nhl_game_id: int) -> bool:
     (2026-27 to Dec 12: 21 of 518 games changed after their last read; plan stat-verification).
     On only with NHL_PRUNE_REMOVED=1, which is what lets the re-read take removed events out.
     A failed read is no change; the next run asks again."""
-    if os.environ.get("NHL_PRUNE_REMOVED") != "1":
+    if os.environ.get("NHL_PRUNE_REMOVED", "1") != "1":
         return False
     cursor.execute(
         """

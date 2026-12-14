@@ -16,7 +16,7 @@ def compute_and_store(cursor, game_id: int, corsi_calc_version_id: int, xg_calc_
     home_team_id, _away_team_id = cursor.fetchone()
     # NHL_PRUNE_REMOVED=1: the game's rows are replaced whole, so a player/situation that no longer
     # has an event (a removed play, a changed on-ice rule) does not keep a stale row.
-    if os.environ.get("NHL_PRUNE_REMOVED") == "1":
+    if os.environ.get("NHL_PRUNE_REMOVED", "1") == "1":
         cursor.execute("DELETE FROM Analytics.PlayerGameAdvancedStats WHERE GameID = ? AND CalculationVersionID = ?",
                        game_id, corsi_calc_version_id)
 

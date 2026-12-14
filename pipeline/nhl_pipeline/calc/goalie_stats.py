@@ -1,11 +1,11 @@
 """Analytics.GoalieGameAdvancedStats -- SV%, xGA, GSAx per goalie per situation.
 
-Shots against: NHL_GOALIE_SA=sog counts shots on goal only (goals + saves), the official
-definition. The default "fenwick" is the original behaviour, which also counted missed shots as
+Shots against: shots on goal only (goals + saves), the official definition, by default since the
+cutover (2026-12-13). NHL_GOALIE_SA=fenwick is the original behaviour, which also counted missed shots as
 saves: 2026-27 5v5 to Dec 12 it gave 33,528 shots against where Natural Stat Trick has 21,744
 (plan stat-verification), inflating SV%. xGA stays on every unblocked attempt either way (missed
-shots carry expected goals too, as NST's goalie xGA does). Kept behind the flag until the fix is
-cut over with the retrained per-game models, which read goalie_sv_pct.
+shots carry expected goals too, as NST's goalie xGA does). The per-game models
+(goalie_sv_pct) were retrained on it.
 """
 
 import os
@@ -19,7 +19,7 @@ def compute_and_store(cursor, game_id: int, xg_calc_version_id: int, unmapped_co
     home_team_id, away_team_id = cursor.fetchone()
     # NHL_PRUNE_REMOVED=1: the game's rows are replaced whole, so a player/situation that no longer
     # has an event (a removed play, a changed on-ice rule) does not keep a stale row.
-    if os.environ.get("NHL_PRUNE_REMOVED") == "1":
+    if os.environ.get("NHL_PRUNE_REMOVED", "1") == "1":
         cursor.execute("DELETE FROM Analytics.GoalieGameAdvancedStats WHERE GameID = ? AND CalculationVersionID = ?",
                        game_id, xg_calc_version_id)
 
@@ -39,7 +39,7 @@ def compute_and_store(cursor, game_id: int, xg_calc_version_id: int, unmapped_co
         xg_calc_version_id, game_id,
     )
     shots = cursor.fetchall()
-    sog_only = os.environ.get("NHL_GOALIE_SA", "fenwick") == "sog"
+    sog_only = os.environ.get("NHL_GOALIE_SA", "sog") == "sog"
     with_chances = chances.enabled()
     chance_by_shot = chances.for_game(cursor, game_id) if with_chances else {}
 

@@ -1,8 +1,8 @@
 """Per-shot scoring-chance, high-danger, rebound and rush flags for one game (plan
 stat-verification, 2026-12-13). The definitions live in Fantasy Hockey AI/ShotModel/
 shot_features.py (`danger`), loaded by path as calc.xg_model does, so a shot is described in
-one place. NHL_CHANCES=1 turns them on in the on-ice, individual and goalie stats; off by default
-until the stat fixes are cut over (the columns stay NULL, as they always have been).
+one place. NHL_CHANCES=1 turns them on in the on-ice, individual and goalie stats; on by default
+since the cutover (2026-12-13); NHL_CHANCES=0 leaves the columns NULL, as they were before.
 """
 
 import os
@@ -11,7 +11,7 @@ from nhl_pipeline.calc import xg_model
 
 
 def enabled() -> bool:
-    return os.environ.get("NHL_CHANCES") == "1"
+    return os.environ.get("NHL_CHANCES", "1") == "1"
 
 
 _cache: dict = {}

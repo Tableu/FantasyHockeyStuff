@@ -18,8 +18,8 @@ lands exactly on the shift end of the players who were on for it and the shift s
 ones who replace them; start <= t < end credited every such goal to the incoming line. Against
 Natural Stat Trick (2026-27 to Dec 12, 824 skaters, 5v5) the stored on-ice GF matched exactly
 for 11% of players; start < t <= end matches 100% (GA 99.3%), and on-ice CF/SF go from ~9% to
-33-62% exact. NHL_ONICE_RULE=end selects it; the default stays "start" until the fix is cut over
-together with the retrained models (the ROS models read on-ice features). Faceoff zone starts
+33-62% exact. The default since the cutover (2026-12-13, with models retrained on it); NHL_ONICE_RULE=start
+puts the old rule back (the rollback). Faceoff zone starts
 (ModelFeatures extract.zone_starts) rightly keep start <= t < end: the arriving line takes the draw.
 """
 
@@ -51,7 +51,7 @@ _INTERVALS = {
 
 
 def interval_rule() -> str:
-    rule = os.environ.get("NHL_ONICE_RULE", "start")
+    rule = os.environ.get("NHL_ONICE_RULE", "end")
     if rule not in _INTERVALS:
         raise ValueError(f"NHL_ONICE_RULE must be one of {sorted(_INTERVALS)}, not {rule!r}")
     return rule

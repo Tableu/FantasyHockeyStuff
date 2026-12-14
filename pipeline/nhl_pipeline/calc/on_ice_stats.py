@@ -69,7 +69,7 @@ def compute_and_store(cursor, game_id: int, corsi_calc_version_id: int, xg_calc_
     home_team_id, _away_team_id = cursor.fetchone()
     # NHL_PRUNE_REMOVED=1: the game's rows are replaced whole, so a player/situation that no longer
     # has an event (a removed play, a changed on-ice rule) does not keep a stale row.
-    if os.environ.get("NHL_PRUNE_REMOVED") == "1":
+    if os.environ.get("NHL_PRUNE_REMOVED", "1") == "1":
         cursor.execute("DELETE FROM Analytics.PlayerGameOnIceStats WHERE GameID = ? AND CalculationVersionID = ?",
                        game_id, corsi_calc_version_id)
 
@@ -128,9 +128,9 @@ def compute_and_store(cursor, game_id: int, corsi_calc_version_id: int, xg_calc_
 
     # NHL_ONICE_TOI=1 (plan stat-verification): ice time in every situation, from the shift charts
     # (calc.situation_toi), and a row for each situation a skater played even with no attempt in it.
-    # Off by default: only the ALL row carries TOI, as before.
+    # On by default since 2026-12-13; NHL_ONICE_TOI=0: only the ALL row carries TOI, as before.
     toi_by_situation = {}
-    if os.environ.get("NHL_ONICE_TOI") == "1":
+    if os.environ.get("NHL_ONICE_TOI", "1") == "1":
         for (player_id, team_id, situation_id), seconds in situation_toi.compute(cursor, game_id, situations_by_strength).items():
             toi_by_situation[(player_id, situation_id)] = seconds
             accumulators.setdefault((player_id, situation_id), _new_accumulator(team_id))
