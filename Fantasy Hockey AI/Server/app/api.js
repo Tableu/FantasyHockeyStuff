@@ -9,9 +9,6 @@ export class ApiError extends Error {
   }
 }
 
-// The server's answer when this browser has no league yet: the app shows the add-league screen.
-export const needsLeague = (error) => !!(error && error.status === 404 && error.data && error.data.add);
-
 // Whether the last data shown came from the app's saved copy (the server out of reach): every
 // listener hears the time it was saved, or null once an answer comes from the server again.
 const staleListeners = new Set();
