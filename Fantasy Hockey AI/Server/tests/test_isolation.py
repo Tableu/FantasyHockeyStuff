@@ -7,10 +7,12 @@ import users
 
 
 def test_no_cookie_is_asked_to_add_a_league(server_app):
+    """...for a view that needs a plan; /status answers it (test_no_league.py)."""
     _, call, _ = server_app
-    for path in ("/status", "/choices?league=beagles", "/roster?league=beagles"):
+    for path in ("/choices", "/roster"):
         got = call("GET", path)
         assert got.status_code == 404 and got.json()["detail"]["add"] is True
+    assert call("GET", "/status").json()["features"] == {"fantasy": False}
 
 
 def test_a_user_sees_its_own_league_only(server_app, added_league, make_user):
@@ -29,7 +31,8 @@ def test_forged_cookie_is_nobody(server_app, added_league, make_user):
     _, call, _ = server_app
     _, a = make_user(added_league.name)
     forged = a.rsplit(".", 1)[0] + "." + "0" * 64
-    assert call("GET", "/status", forged).json()["detail"]["add"] is True
+    assert call("GET", "/status", forged).json()["leagues"] == []
+    assert call("GET", "/roster", forged).json()["detail"]["add"] is True
 
 
 def test_leagues_endpoint_and_remove(server_app, make_user):

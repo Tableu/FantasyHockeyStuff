@@ -364,7 +364,8 @@ class Owners:
 
     def refresh(self, players_path):
         path = self.newest_plan()
-        key = (path, path.stat().st_mtime if path else None, players_path.stat().st_mtime)
+        # No plan: nobody owned, and the players file is not needed (nor read: the public view's).
+        key = (path, path.stat().st_mtime, players_path.stat().st_mtime) if path else "no plan"
         if key == self.key:
             return
         self.key, self.by_nhl, self.teams = key, {}, {"me": [], "opp": []}
@@ -396,12 +397,19 @@ class Owners:
 
 
 class Games:
-    """The live view for one league: the shared feeds, seen through its owners and scoring."""
+    """The live view for one league: the shared feeds, seen through its owners and scoring.
+    `scoreset` None (and `newest_plan` giving None): the view for a caller with no league
+    (2026-12-25) -- nobody owned, no fantasy points (`fantasy` None in the box, every answer
+    says `"fantasy": False`)."""
 
     def __init__(self, newest_plan, scoreset, players_path, store: FeedStore):
         self.scoreset, self.players_path, self.store = scoreset, players_path, store
         self.owners = Owners(newest_plan, scoreset)
         self.lines_cache = {}           # game id -> (feed versions, result, owners' key)
+
+    @property
+    def fantasy(self) -> bool:
+        return self.scoreset is not None
 
     # ---------- feeds ----------
 
@@ -439,7 +447,9 @@ class Games:
 
     # ---------- fantasy points ----------
 
-    def _points(self, stats: dict, goalie: bool) -> float:
+    def _points(self, stats: dict, goalie: bool) -> float | None:
+        if not self.fantasy:
+            return None
         weights = self.scoreset.goalies if goalie else self.scoreset.skaters
         return round(sum(w * stats.get(k, 0) for k, w in weights.items()), 2)
 
@@ -503,7 +513,8 @@ class Games:
             players.append({"id": p["playerId"], "name": p["name"]["default"], "team": team,
                             "number": p.get("sweaterNumber"), "position": "G", "toi": p.get("toi"),
                             "owner": owners.of(p["playerId"]), "decision": decision,
-                            "fantasy": round(self._points(counts, True) + self._points(extra, False), 2),
+                            "fantasy": (round(self._points(counts, True) + self._points(extra, False), 2)
+                                        if self.fantasy else None),
                             **counts, **extra})
         return players
 
@@ -530,7 +541,7 @@ class Games:
                 "mine": owners.count("me", teams), "opp": owners.count("opp", teams),
             })
         return {"date": data.get("currentDate"), "team": owners.names["me"],
-                "opponent": owners.names["opp"], "games": rows}
+                "opponent": owners.names["opp"], "fantasy": self.fantasy, "games": rows}
 
     def _goal_rows(self, g: dict, owners, day: dt.date, totals: dict | None = None) -> list:
         """A score feed game's goals as the app shows them (the goal feed, a game's Summary): the
@@ -538,7 +549,7 @@ class Games:
         strength, and the score after it. `totals` ({"me", "opp"}) gathers the owners' points. The
         shootout's deciding goal is left out: it is no goal or assist in the stats, and worth nothing
         (the user, 2026-10-15); so is a goal whose scorer isn't named yet (the next copy has him)."""
-        weights = self.scoreset.skaters
+        weights = self.scoreset.skaters if self.fantasy else {}
         away, home = g["awayTeam"]["abbrev"], g["homeTeam"]["abbrev"]
         rows = []
         for n, goal in enumerate(g.get("goals", [])):
@@ -592,7 +603,7 @@ class Games:
         rows.sort(key=lambda r: r["order"], reverse=True)
         for r in rows:
             del r["order"]
-        return {"team": owners.names["me"], "opponent": owners.names["opp"],
+        return {"team": owners.names["me"], "opponent": owners.names["opp"], "fantasy": self.fantasy,
                 "totals": {k: round(v, 2) for k, v in totals.items()}, "goals": rows}
 
     def tonight(self) -> dict:
@@ -650,7 +661,8 @@ class Games:
                 special = self._special_points(g.get("goals", []))
                 # Faceoffs only from the play-by-play: fetched only for a league that scores them.
                 faceoffs = (self._faceoffs(self.game_feed(g["id"], "play-by-play"))
-                            if {"faceoff_wins", "faceoff_losses"} & set(self.scoreset.skaters) else None)
+                            if self.fantasy and {"faceoff_wins", "faceoff_losses"} & set(self.scoreset.skaters)
+                            else None)
                 for side in ("awayTeam", "homeTeam"):
                     for p in self._box_players(box, side, special, owners, faceoffs):
                         if p["id"] in wanted:
@@ -699,7 +711,7 @@ class Games:
                                      else dt.date.today()) if summary else [],
             "plays": [p for p in reversed(plays) if p["sort"] > after],
             "last_sort": max((p["sort"] for p in plays), default=-1),
-            "team": owners.names["me"], "opponent": owners.names["opp"],
+            "team": owners.names["me"], "opponent": owners.names["opp"], "fantasy": self.fantasy,
         }
 
     @staticmethod
@@ -734,6 +746,8 @@ class Games:
         strength, a shot, hit, block or penalty minutes, and the goalie's save or goal against.
         A goalie's win, loss and shutout come with the decision, in the box score, not here."""
         d, kind = p.get("details") or {}, p.get("typeDescKey", "")
+        if not self.fantasy:
+            return {}
         sk, gk = self.scoreset.skaters, self.scoreset.goalies
         credit = []
         if (p.get("periodDescriptor") or {}).get("periodType") == "SO":

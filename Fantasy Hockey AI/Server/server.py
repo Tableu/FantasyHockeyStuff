@@ -287,6 +287,13 @@ class Worker:
             raise HTTPException(404, f"no league {name} here")
         return self.loaded(name)
 
+    def league_or_none(self, name=None):
+        """As league(), but None for a caller with no league that names none: the views that work
+        without one (Games, /status) answer it instead of sending it to add one (2026-12-25)."""
+        if name is None and not self.mine():
+            return None
+        return self.league(name)
+
     def daily_leagues(self) -> list:
         """The leagues the daily pass plans: every league a user came by in the last
         users.ACTIVE_DAYS days, and --league's."""
@@ -572,12 +579,21 @@ def make_app(worker: Worker) -> FastAPI:
     views = PerLeague(lambda league: live_games.Games(lambda: worker.games_plan(league),
                                                       scoresets[league.name], paths.players(), store))
 
+    # The caller with no league's live view: the same feeds, nobody owned, no fantasy points.
+    public_view = live_games.Games(lambda: None, None, paths.players(), store)
+
+    def view_of(league):
+        """The live view for `league`: a name (checked against the caller's leagues; None and no
+        league at all, the public view) or a League already checked -- what a worker thread passes,
+        since the caller (auth.viewer) is not known on it."""
+        if isinstance(league, leagues.League):
+            return views[league.name]
+        chosen = worker.league_or_none(league)
+        return public_view if chosen is None else views[chosen.name]
+
     def nhl(league, call, *args):
-        """A live-games call through the league's view; the NHL unreachable is a 502, not a crash.
-        `league`: a name (checked against the caller's leagues) or a League already checked -- what
-        a worker thread passes, since the caller (auth.viewer) is not known on it."""
-        name = league.name if isinstance(league, leagues.League) else worker.league(league).name
-        view = views[name]
+        """A live-games call through the league's view; the NHL unreachable is a 502, not a crash."""
+        view = view_of(league)
         try:
             return getattr(view, call)(*args)
         except requests.RequestException as error:
@@ -597,17 +613,20 @@ def make_app(worker: Worker) -> FastAPI:
     @app.get("/games/week")
     def get_games_week(league: str | None = None):
         """The Games day picker: each day of this fantasy week, its state and its NHL games."""
-        chosen = worker.league(league)
+        chosen = worker.league_or_none(league)
         today = worker.today()
+        # No league: the calendar week, Monday to Sunday.
+        starts_on = configs[chosen.name].week_starts_on if chosen else "MON"
+        view = views[chosen.name] if chosen else public_view
         days = []
-        for day in roster.week_dates(today, configs[chosen.name].week_starts_on):
+        for day in roster.week_dates(today, starts_on):
             try:
-                count = views[chosen.name].games_on(day)
+                count = view.games_on(day)
             except requests.RequestException:
                 count = None
             days.append({"date": day.isoformat(), "games": count,
                          "state": "final" if day < today else "today" if day == today else "ahead"})
-        return {"league": chosen.name, "week": days}
+        return {"league": chosen.name if chosen else None, "week": days}
 
     @app.get("/goals")
     def get_goals(league: str | None = None):
@@ -891,7 +910,11 @@ def make_app(worker: Worker) -> FastAPI:
 
     @app.get("/status")
     def status(league: str | None = None):
-        chosen, planner, args = worker.league(league), worker.planner, worker.args
+        chosen, planner, args = worker.league_or_none(league), worker.planner, worker.args
+        if chosen is None:
+            # No league: what the app needs to show the views that work without one.
+            return {"league": None, "leagues": [], "teams": {}, "day": worker.day().isoformat(),
+                    "features": {"fantasy": False}}
         mine = worker.mine()
         path = worker.newest_plan(chosen)
         today = planner is not None and planner.day == worker.day()
@@ -906,7 +929,7 @@ def make_app(worker: Worker) -> FastAPI:
                 continue
         return {
             "league": chosen.name, "leagues": list(teams), "day": worker.day().isoformat(),
-            "teams": teams,
+            "teams": teams, "features": {"fantasy": True},
             "job": None if running is None else running.view(after=len(running.lines), mine=mine),
             "queued": None if queued is None else queued.view(after=len(queued.lines), mine=mine),
             "last": {step: iso(when) for step, when in last.items()},
