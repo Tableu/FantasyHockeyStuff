@@ -251,7 +251,12 @@ function GoalFeed({ goals, open: opened, onToggle, rail, now }) {
   const open = rail || opened || dragging;
   useEscape(!rail && opened, onToggle);
   if (!goals) return null;
-  const rows = goals.goals.filter((g) => filter === 'all' || g.scorer.owner || g.assists.some((a) => a.owner));
+  // No league (goals.fantasy false): the goals alone -- no points, no filter, no tints' key.
+  const fantasy = goals.fantasy !== false;
+  const title = fantasy
+    ? html`Goals · FP <span class="you">You ${f2(goals.totals.me)}</span> · <span class="opp">Opp ${f2(goals.totals.opp)}</span>`
+    : 'Goals';
+  const rows = goals.goals.filter((g) => !fantasy || filter === 'all' || g.scorer.owner || g.assists.some((a) => a.owner));
   const fp = (g) => {
     const by = { me: 0, opp: 0 };
     for (const p of [g.scorer, ...g.assists]) if (p.owner) by[p.owner] += p.points;
@@ -263,14 +268,14 @@ function GoalFeed({ goals, open: opened, onToggle, rail, now }) {
       style=${dragging ? `top: auto; height: ${height}px` : ''} aria-label="Goal feed">
       <div class="feed-bar">
         ${rail ? html`<div class="feed-toggle">
-          <span class="feed-title">Goals · FP <span class="you">You ${f2(goals.totals.me)}</span> · <span class="opp">Opp ${f2(goals.totals.opp)}</span></span>
+          <span class="feed-title">${title}</span>
         </div>` : html`<button type="button" class="feed-toggle" aria-expanded=${!!opened} ...${handlers}
           aria-label=${opened ? 'Close the goal feed' : 'Open the goal feed (or drag it up)'}>
           <span class="grip"></span>
-          <span class="feed-title">Goals · FP <span class="you">You ${f2(goals.totals.me)}</span> · <span class="opp">Opp ${f2(goals.totals.opp)}</span>
+          <span class="feed-title">${title}
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style=${`margin-left: auto; transform: rotate(${opened ? 180 : 0}deg)`}><path d="m6 15 6-6 6 6"></path></svg></span>
         </button>`}
-        ${open && html`<div class="seg" role="group" aria-label="Filter goals">
+        ${open && fantasy && html`<div class="seg" role="group" aria-label="Filter goals">
           <button type="button" aria-pressed=${filter === 'all'} onClick=${() => setFilter('all')}>All</button>
           <button type="button" aria-pressed=${filter === 'fantasy'} onClick=${() => setFilter('fantasy')}>Fantasy</button>
         </div>`}
@@ -295,7 +300,7 @@ function GoalFeed({ goals, open: opened, onToggle, rail, now }) {
             </tr>`;
           })}</tbody>
         </table>
-        ${open && html`<p class="foot">Rows tinted <span class="you">blue</span> are your points, <span class="opp">orange</span> your opponent's.</p>`}`}
+        ${open && fantasy && html`<p class="foot">Rows tinted <span class="you">blue</span> are your points, <span class="opp">orange</span> your opponent's.</p>`}`}
       </div>
     </section>`;
 }
@@ -493,8 +498,11 @@ function skaterCell(p, key) {
 }
 
 function Box({ game, league }) {
+  // No league (game.fantasy false): no FP column, no owners' key; sorted by ice time.
+  const fantasy = game.fantasy !== false;
+  const cols = fantasy ? SKATER_COLS : SKATER_COLS.filter(([key]) => key !== 'fantasy');
   const [side, setSide] = useState('home');
-  const [sort, setSort] = useState({ key: 'fantasy', desc: true });
+  const [sort, setSort] = useState({ key: fantasy ? 'fantasy' : 'toi', desc: true });
   const team = game[side];
   const value = (p, key) => (TOI_KEYS.has(key) ? toiSeconds(p[key]) : p[key] ?? -1);
   const skaters = team.players.filter((p) => p.position !== 'G')
@@ -506,27 +514,27 @@ function Box({ game, league }) {
       <div class="seg" role="group" aria-label="Team">
         ${['away', 'home'].map((s) => html`<button type="button" aria-pressed=${side === s} onClick=${() => setSide(s)}>${game[s].abbrev}</button>`)}
       </div>
-      <span class="meta"><span class="you">■</span> You <span class="opp">■</span> Opp</span>
+      ${fantasy && html`<span class="meta"><span class="you">■</span> You <span class="opp">■</span> Opp</span>`}
     </div>
     <div class="table-scroll"><table class="list skaters">
-      <thead><tr><th scope="col">Skater</th>${SKATER_COLS.map(([key, label]) => html`<th scope="col" class="n"
+      <thead><tr><th scope="col">Skater</th>${cols.map(([key, label]) => html`<th scope="col" class="n"
         aria-sort=${sort.key === key ? (sort.desc ? 'descending' : 'ascending') : undefined}>
         <button type="button" class=${`sort ${sort.key === key ? 'on' : ''}`} onClick=${() => tap(key)}>${label}${sort.key === key ? (sort.desc ? '▾' : '▴') : ''}</button></th>`)}</tr></thead>
       <tbody>${skaters.map((p) => html`<tr class=${p.owner ? `tint-${p.owner}` : ''}>
         <th scope="row">${p.name}<span class="pos">${POSITION[p.position] || p.position || ''}</span></th>
-        ${SKATER_COLS.map(([key]) => html`<td class=${`n ${key === 'fantasy' ? 'strong' : ''}`}>${skaterCell(p, key)}</td>`)}
+        ${cols.map(([key]) => html`<td class=${`n ${key === 'fantasy' ? 'strong' : ''}`}>${skaterCell(p, key)}</td>`)}
       </tr>`)}</tbody>
     </table></div>
     <table class="list fixed box">
-      <thead><tr><th scope="col">Goalie</th><th scope="col" class="n">SA</th><th scope="col" class="n">SV</th><th scope="col" class="n">GA</th><th scope="col" class="n">SV%</th><th scope="col" class="n">FP</th></tr></thead>
+      <thead><tr><th scope="col">Goalie</th><th scope="col" class="n">SA</th><th scope="col" class="n">SV</th><th scope="col" class="n">GA</th><th scope="col" class="n">SV%</th>${fantasy && html`<th scope="col" class="n">FP</th>`}</tr></thead>
       <tbody>${goalies.length ? goalies.map((p) => html`<tr class=${p.owner ? `tint-${p.owner}` : ''}>
         <th scope="row">${p.name}<span class="pos">G</span>${p.decision ? html` <span class="meta">${p.decision}</span>` : ''}</th>
         <td class="n">${p.shots_against}</td><td class="n">${p.saves}</td><td class="n">${p.goals_against}</td>
         <td class="n">${p.shots_against ? (p.saves / p.shots_against).toFixed(3).replace(/^0/, '') : ''}</td>
-        <td class="n strong">${f2(p.fantasy)}</td></tr>`)
-        : html`<tr><td colspan="6" class="dim">Not in yet.</td></tr>`}</tbody>
+        ${fantasy && html`<td class="n strong">${f2(p.fantasy)}</td>`}</tr>`)
+        : html`<tr><td colspan=${fantasy ? 6 : 5} class="dim">Not in yet.</td></tr>`}</tbody>
     </table>
-    <p class="foot">FP under your league's scoring. Tap a column header to sort.</p>`;
+    <p class="foot">${fantasy ? "FP under your league's scoring. " : ''}Tap a column header to sort.</p>`;
 }
 
 const TYPES = [
@@ -552,8 +560,9 @@ function Plays({ game }) {
     return next;
   });
   const kind = (p) => TYPE_OF[p.type] || p.type;
+  const fantasy = game.fantasy !== false;     // no league: no Mine / Opponent, no FP column
   const shown = game.plays.filter((p) => CODE[kind(p)] && !off.has(kind(p))
-    && (scope === 'all' || p.owners.includes(scope)));
+    && (!fantasy || scope === 'all' || p.owners.includes(scope)));
   const periods = [];
   for (const p of shown) {
     const name = periodName(p.period, p.period_type);
@@ -562,10 +571,10 @@ function Plays({ game }) {
   }
   return html`
     <div class="bar plays-bar">
-      <div class="seg" role="group" aria-label="Whose plays">
+      ${fantasy ? html`<div class="seg" role="group" aria-label="Whose plays">
         ${[['all', 'All'], ['me', 'Mine'], ['opp', 'Opponent']].map(([id, label]) => html`
           <button type="button" aria-pressed=${scope === id} onClick=${() => setScope(id)}>${label}</button>`)}
-      </div>
+      </div>` : html`<span></span>`}
       <button type="button" class="btn small" aria-expanded=${menu} aria-haspopup="true" onClick=${() => setMenu(!menu)}>
         Filter${off.size ? html` <span class="badge">${TYPES.length - off.size}</span>` : ''}</button>
       ${menu && html`<div class="type-menu" role="dialog" aria-label="Event types">
@@ -580,21 +589,21 @@ function Plays({ game }) {
     ${!shown.length ? html`<p class="foot">No plays of this kind yet.</p>` : html`
     <table class="list fixed plays">
       <thead><tr><th scope="col" style="width: 56px">Time</th><th scope="col" style="width: 40px">Tm</th>
-        <th scope="col" style="width: 54px">Event</th><th scope="col">Detail</th><th scope="col" class="n" style="width: 62px">FP</th></tr></thead>
+        <th scope="col" style="width: 54px">Event</th><th scope="col">Detail</th>${fantasy && html`<th scope="col" class="n" style="width: 62px">FP</th>`}</tr></thead>
       <tbody>${periods.map((per) => html`
-        <tr class="per"><td colspan="5">${per.name} period</td></tr>
+        <tr class="per"><td colspan=${fantasy ? 5 : 4}>${per.name} period</td></tr>
         ${per.plays.map((p) => { const fp = p.fp || {}; return html`<tr class=${p.owners.length ? `tint-${p.owners.includes('me') ? 'me' : 'opp'}` : ''}>
           <td class="n" style="text-align: left">${p.time}</td><td><b>${p.team}</b></td>
           <td><span class=${`chip t-${CHIP[p.type] || CODE[kind(p)]}`}>${CHIP[p.type] || CODE[kind(p)]}</span></td>
           <td class="wrap">${p.text}</td>
-          <td class="n">${fp.me ? html`<span class="you">${signed(fp.me)}</span>` : ''}${fp.me && fp.opp ? ' ' : ''}${fp.opp ? html`<span class="opp">${signed(fp.opp)}</span>` : ''}</td>
+          ${fantasy && html`<td class="n">${fp.me ? html`<span class="you">${signed(fp.me)}</span>` : ''}${fp.me && fp.opp ? ' ' : ''}${fp.opp ? html`<span class="opp">${signed(fp.opp)}</span>` : ''}</td>`}
         </tr>`; })}`)}</tbody>
     </table>`}`;
 }
 
 const mmss = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 
-function Lines({ gameId, league, live }) {
+function Lines({ gameId, league, live, fantasy }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
   const [team, setTeam] = useState(1);
@@ -635,7 +644,7 @@ function Lines({ gameId, league, live }) {
       </tbody>
     </table>
     <p class="foot">${win === 'recent' ? `The last ${Math.round(w.seconds / 60)} minutes of 5v5` : `The game's ${Math.round(w.seconds / 60)} minutes of 5v5`}, from the NHL's time-on-ice reports.
-      Grey units are thin (little shared ice). Rows tinted <span class="you">blue</span> hold your players, <span class="opp">orange</span> your opponent's.
+      Grey units are thin (little shared ice).${fantasy && html` Rows tinted <span class="you">blue</span> hold your players, <span class="opp">orange</span> your opponent's.`}
       ${data.as_of && html`<br /><span class=${data.missing_seconds ? 'warn' : ''}>Reports through ${data.as_of}${data.missing_seconds ? ` (${data.missing_seconds} s missing)` : ''}</span>`}</p>`;
 }
 
@@ -675,7 +684,7 @@ export function Game({ league, gameId, view, embedded }) {
       ${!game ? (!error && html`<div class="empty">Loading…</div>`)
         : view === 'box' ? html`<${Box} game=${game} league=${league} />`
           : view === 'plays' ? html`<${Plays} game=${game} />`
-            : view === 'lines' ? html`<${Lines} gameId=${gameId} league=${league} live=${live} />`
+            : view === 'lines' ? html`<${Lines} gameId=${gameId} league=${league} live=${live} fantasy=${game.fantasy !== false} />`
               : html`<${Summary} game=${game} />`}
     </main>`;
 }
