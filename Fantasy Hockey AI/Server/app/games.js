@@ -10,6 +10,7 @@
 import { html, useState, useEffect, useRef } from './vendor/htm-preact-3.1.1.mjs';
 import { api } from './api.js';
 import { useEscape, Photo, DayPicker, dateOf } from './layout.js';
+import { PlayerLink } from './player.js';
 
 const LIVE = new Set(['LIVE', 'CRIT']);
 // OVER: the NHL's word between the last horn and the official Final -- over, its score shown.
@@ -18,6 +19,8 @@ const LIVE_EVERY_MS = 5000;
 const IDLE_EVERY_MS = 60000;
 const ORD = { 1: '1st', 2: '2nd', 3: '3rd' };
 const f2 = (x) => (x === null || x === undefined ? '' : Number(x).toFixed(2));
+// Players' names, each a link to his page (a goal's assists: none = unassisted).
+const names = (list, sep) => (list.length ? list.map((p, i) => html`${i ? sep : ''}<${PlayerLink} id=${p.id}>${p.name}</${PlayerLink}>`) : 'Unassisted');
 const signed = (x) => (x > 0 ? '+' : x < 0 ? '−' : '') + Math.abs(x).toFixed(2);
 
 const store = {
@@ -291,8 +294,8 @@ function GoalFeed({ goals, open: opened, onToggle, rail, now }) {
             const side = by.me ? 'me' : by.opp ? 'opp' : '';
             return html`<tr class=${`${side ? `tint-${side}` : ''} ${isNew(g) ? 'enter' : ''}`}>
               <td class="who"><div class="who-row"><${Photo} src=${g.scorer.photo} name=${g.scorer.name} size=${36} />
-                <div class="who-text"><span class="scorer">${g.scorer.name} <span class="meta">(${g.scorer.to_date})</span></span>
-                <span class="meta assists">${g.assists.length ? g.assists.map((a) => a.name).join(', ') : 'Unassisted'}</span>
+                <div class="who-text"><span class="scorer"><${PlayerLink} id=${g.scorer.id}>${g.scorer.name}</${PlayerLink}> <span class="meta">(${g.scorer.to_date})</span></span>
+                <span class="meta assists">${names(g.assists, ', ')}</span>
                 <span class="meta when">${periodName(g.period, g.period_type)} ${clockOf(g.time)} · ${g.strength}</span></div></div></td>
               <td class="n after"><span class="s">${scoreAfter(g)}</span>${by.me ? html`<span class="you">${signed(by.me)}</span>` : ''}${by.opp ? html`<span class="opp">${signed(by.opp)}</span>` : ''}</td>
               <td>${g.clip && html`<a class="clip" href=${g.clip} target="_blank" rel="noopener" aria-label=${`Highlight: ${g.scorer.name}`}>
@@ -447,8 +450,8 @@ function Goals({ game }) {
             const score = `${away ? g.away_score : g.home_score}–${away ? g.home_score : g.away_score} ${g.team}`;
             return html`<div class=${`goal-card ${side ? `tint-${side}` : ''}`}>
               <${Photo} src=${g.scorer.photo} name=${g.scorer.name} size=${34} />
-              <span class="who"><span class="nm">${g.scorer.name} <span class="meta">(${g.scorer.to_date})</span></span>
-                <span class="meta">${g.assists.length ? g.assists.map((x) => x.name).join(', ') : 'Unassisted'}</span>
+              <span class="who"><span class="nm"><${PlayerLink} id=${g.scorer.id}>${g.scorer.name}</${PlayerLink}> <span class="meta">(${g.scorer.to_date})</span></span>
+                <span class="meta">${names(g.assists, ', ')}</span>
                 <span class="meta dim2">${g.team} · ${g.strength} · ${g.time}</span></span>
               <span class="sc"><span class="s">${score}</span>${by.me ? html`<span class="you">${signed(by.me)}</span>` : ''}${by.opp ? html`<span class="opp">${signed(by.opp)}</span>` : ''}</span>
               ${g.clip ? html`<a class="clip" href=${g.clip} target="_blank" rel="noopener" aria-label=${`Highlight: ${g.scorer.name}`}>
@@ -521,14 +524,14 @@ function Box({ game, league }) {
         aria-sort=${sort.key === key ? (sort.desc ? 'descending' : 'ascending') : undefined}>
         <button type="button" class=${`sort ${sort.key === key ? 'on' : ''}`} onClick=${() => tap(key)}>${label}${sort.key === key ? (sort.desc ? '▾' : '▴') : ''}</button></th>`)}</tr></thead>
       <tbody>${skaters.map((p) => html`<tr class=${p.owner ? `tint-${p.owner}` : ''}>
-        <th scope="row">${p.name}<span class="pos">${POSITION[p.position] || p.position || ''}</span></th>
+        <th scope="row"><${PlayerLink} id=${p.id}>${p.name}</${PlayerLink}><span class="pos">${POSITION[p.position] || p.position || ''}</span></th>
         ${cols.map(([key]) => html`<td class=${`n ${key === 'fantasy' ? 'strong' : ''}`}>${skaterCell(p, key)}</td>`)}
       </tr>`)}</tbody>
     </table></div>
     <table class="list fixed box">
       <thead><tr><th scope="col">Goalie</th><th scope="col" class="n">SA</th><th scope="col" class="n">SV</th><th scope="col" class="n">GA</th><th scope="col" class="n">SV%</th>${fantasy && html`<th scope="col" class="n">FP</th>`}</tr></thead>
       <tbody>${goalies.length ? goalies.map((p) => html`<tr class=${p.owner ? `tint-${p.owner}` : ''}>
-        <th scope="row">${p.name}<span class="pos">G</span>${p.decision ? html` <span class="meta">${p.decision}</span>` : ''}</th>
+        <th scope="row"><${PlayerLink} id=${p.id}>${p.name}</${PlayerLink}><span class="pos">G</span>${p.decision ? html` <span class="meta">${p.decision}</span>` : ''}</th>
         <td class="n">${p.shots_against}</td><td class="n">${p.saves}</td><td class="n">${p.goals_against}</td>
         <td class="n">${p.shots_against ? (p.saves / p.shots_against).toFixed(3).replace(/^0/, '') : ''}</td>
         ${fantasy && html`<td class="n strong">${f2(p.fantasy)}</td>`}</tr>`)
@@ -619,7 +622,7 @@ function Lines({ gameId, league, live, fantasy }) {
   const side = (players) => (players.some((p) => p.owner === 'me') ? 'me' : players.some((p) => p.owner === 'opp') ? 'opp' : '');
   const unit = (label, u, sep) => html`<tr class=${side(u.players) ? `tint-${side(u.players)}` : ''}>
     <td class="unit">${label}${u.rank}</td>
-    <td class=${`wrap ${u.thin ? 'dim' : ''}`}>${u.players.map((p) => p.name).join(sep)}</td>
+    <td class=${`wrap ${u.thin ? 'dim' : ''}`}>${names(u.players, sep)}</td>
     <td class="n">${mmss(u.shared)}</td></tr>`;
   return html`
     <div class="bar">

@@ -5,6 +5,7 @@
 import { html, useState, useEffect } from './vendor/htm-preact-3.1.1.mjs';
 import { api } from './api.js';
 import { NoPlan, Photo, posLabel } from './layout.js';
+import { PlayerLink } from './player.js';
 
 const FLAG_CLASS = { DTD: 'warn', GTD: 'warn', Q: 'warn', O: 'bad', OUT: 'bad', IR: 'bad', SUSP: 'bad' };
 
@@ -69,7 +70,7 @@ const groupColumns = (group, columns) => (group.goalie ? columns.goalie : column
 
 // Name, eligible positions and flag.
 function Who({ row }) {
-  return html`<span class=${`pname ${FLAG_CLASS[row.flag] || ''}`} title=${row.player}>${row.name}</span><span class="elig" title="Eligible positions">${posLabel(row.positions)}</span>
+  return html`<${PlayerLink} id=${row.player_id} cls=${`pname ${FLAG_CLASS[row.flag] || ''}`} title=${row.player}>${row.name}</${PlayerLink}><span class="elig" title="Eligible positions">${posLabel(row.positions)}</span>
     ${row.flag && html` <span class=${`flag ${FLAG_CLASS[row.flag] || 'warn'}`}>${row.flag}</span>`}`;
 }
 

@@ -1389,7 +1389,24 @@ class LiveRunner:
             "opponent_roster": ([self._player_row(v, p, name, priced, state_status, gtd, by_player)
                                  for p in state.teams[snapshot.opponent].roster]
                                 if snapshot.opponent is not None else []),
+            # The player page's (playercard.py): who holds everyone else, the opponent's IR included,
+            # and each goalie's chance to start on his team's coming nights.
+            "other_rosters": [{"team": team["name"],
+                               "players": [self._player_row(v, p, name, priced, state_status, gtd, by_player,
+                                                            on_ir=p in state_now.teams[i].ir)
+                                           for p in ([] if i == snapshot.opponent else state_now.teams[i].roster)
+                                           + state_now.teams[i].ir]}
+                              for i, team in enumerate(snapshot.teams) if i != snapshot.me],
+            "goalie_line": round(self.goalie_line_mean, 3), "goalie_starts": self._goalie_starts(v),
         }
+
+    def _goalie_starts(self, v) -> dict:
+        """{goalie: {date: P(start)}} on his team's nights after today (goalie_nights)."""
+        out = {}
+        for (p, night), (mean, _) in sorted(v.goalie_nights.items()):
+            if self.goalie_line_mean:
+                out.setdefault(str(p), {})[pd.Timestamp(night).date().isoformat()] = round(mean / self.goalie_line_mean, 3)
+        return out
 
     def _player_row(self, v, p, name, priced, state_status, gtd, by_player, lineup_ids=None,
                     on_ir=False, waivers=False, plan=None) -> dict:
@@ -1398,7 +1415,8 @@ class LiveRunner:
         tonight = None
         if row is not None:
             tonight = float(row["p_plays"] if row["kind"] == "skater" else row["p_start"])
-        return {"player_id": int(p), "player": name(p),
+        back = v.returns.get(int(p))        # hurt: the day he is expected back
+        return {**({} if back is None else {"back": pd.Timestamp(back).date().isoformat()}), "player_id": int(p), "player": name(p),
                 "positions": "/".join(sorted(self.eligibility.get(p, ()))),
                 "status": "GTD" if p in gtd else state_status.get(p) if state_status.get(p) != "ACTIVE" else None,
                 "rate": priced(p), "per_game": round(v.projected_rate(p), 2),

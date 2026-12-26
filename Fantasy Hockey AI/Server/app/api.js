@@ -63,6 +63,9 @@ export const api = {
   jobs: () => call('GET', '/jobs'),
   roster: (league) => call('GET', '/roster', { league }),
   players: (league) => call('GET', '/players', { league }),
+  // One player's page: his id in the database, or the NHL's (the Games screens').
+  player: (league, id) => call('GET', `/player/${id}`, { league }),
+  tonight: (league) => call('GET', '/tonight', { league }),
   suggestions: (league, week) => call('GET', '/suggestions', { league, query: { week } }),
   pick: (league, body) => call('POST', '/choices/pick', { league, body }),
   together: (league, body) => call('POST', '/choices/together', { league, body }),

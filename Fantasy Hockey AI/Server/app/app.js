@@ -11,6 +11,7 @@ import { Players } from './players.js';
 import { Plan } from './plan.js';
 import { Games, Game } from './games.js';
 import { Matchup } from './matchup.js';
+import { PlayerPage } from './player.js';
 import { useWide, useEscape, REFRESH_EVENT } from './layout.js';
 
 const TABS = [
@@ -133,10 +134,13 @@ function clock(iso) {
   return iso ? new Date(iso).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }) : '—';
 }
 
-// The route: a tab (#/roster ...), or one game (#/game/<id>/<view>), which opens full screen.
+// The route: a tab (#/roster ...), or one game (#/game/<id>/<view>), which opens full screen. A
+// player (#/player/<id>) opens over the tab or game he was tapped on, which stays the route's.
 function useRoute() {
   const read = () => {
     const path = location.hash.replace(/^#\/?/, '');
+    const player = path.match(/^player\/(\d+)$/);
+    if (player) return { player: Number(player[1]) };
     const game = path.match(/^game\/(\d+)(?:\/(summary|box|plays|lines))?$/);
     if (game) return { tab: 'games', game: Number(game[1]), view: game[2] || 'summary' };
     // The Planner and AI tabs are Plan now: their old links land there.
@@ -144,9 +148,10 @@ function useRoute() {
     // null: the default tab, Roster with a league and Games without (App decides).
     return { tab: ROUTES.includes(path) ? path : null };
   };
-  const [route, setRoute] = useState(read);
+  const over = (was, next) => (next.player ? { ...was, player: next.player, opened: true } : next);
+  const [route, setRoute] = useState(() => ({ tab: null, ...read() }));
   useEffect(() => {
-    const on = () => setRoute(read());
+    const on = () => setRoute((was) => over(was, read()));
     addEventListener('hashchange', on);
     return () => removeEventListener('hashchange', on);
   }, []);
@@ -579,6 +584,14 @@ function App() {
     setStatus(null); setLeague(null); setJob(null);
     if (!league) loadStatus(null);  // no league before either: nothing else reloads the status
   };
+  // A player's page over the screen; back to it with the browser's own back, so his page leaves the
+  // history -- unless the app was opened on him (a link, a reload), when there is none to go back to.
+  const under = `#/${route.game ? `game/${route.game}/${route.view}` : tab || ''}`;
+  const closePlayer = () => { if (route.opened) history.back(); else location.hash = under; };
+  useEscape(!!route.player, closePlayer);
+  const player = (nav) => route.player && status && html`<${Guard} key=${`player${route.player}`}><${PlayerPage}
+    league=${league} id=${route.player} version=${version} wide=${wide} onBack=${closePlayer} nav=${nav}
+    from=${route.game ? 'Game' : (TABS.find(([id]) => id === tab) || [, 'More'])[1]} /></${Guard}>`;
   const pull = usePull(screen, () => refresh('quick'), fantasy && !wide && !route.game && tab !== 'games'
     && !running);
 
@@ -591,7 +604,7 @@ function App() {
     const fill = games || tab === 'plan' || tab === 'players';
     return html`<div class="app wide">
       <${Tabs} tab=${tab} side fantasy=${fantasy} />
-      <div class="col">
+      <div class="col" inert=${!!route.player}>
         <${Header} status=${status} league=${league} onLeague=${chooseLeague} job=${job} onRefresh=${refresh} now=${now} wide=${wide} tab=${tab} fantasy=${fantasy} onAdd=${openAdd} />
         <${JobStrip} job=${job} onClose=${closeJob} />
         <${StaleBanner} savedAt=${savedAt} />
@@ -608,23 +621,25 @@ function App() {
           </${Guard}>
         </main>
       </div>
+      ${player(null)}
     </div>`;
   }
+  const tabs = html`<${Tabs} tab=${tab} fantasy=${fantasy} />`;
   // One game: full screen, as the design's game screens -- no header, no tabs.
   if (route.game && status) {
-    return html`<div class="app"><${Guard} key=${location.hash}><${Game} league=${league} gameId=${route.game} view=${route.view} /></${Guard}></div>`;
+    return html`<div class="app" inert=${!!route.player}><${Guard} key=${`${route.game}/${route.view}`}><${Game} league=${league} gameId=${route.game} view=${route.view} /></${Guard}></div>${player(tabs)}`;
   }
   // Games: the app's header with the team selector (the user, 2026-10-20), no pull to refresh.
   if (tab === 'games' && status) {
-    return html`<div class="app">
+    return html`<div class="app" inert=${!!route.player}>
       <${Header} status=${status} league=${league} onLeague=${chooseLeague} job=${job} onRefresh=${refresh} now=${now} wide=${wide} tab=${tab} fantasy=${fantasy} onAdd=${openAdd} />
       <${JobStrip} job=${job} onClose=${closeJob} />
       <${StaleBanner} savedAt=${savedAt} />
       <${Guard} key="games"><${Games} league=${league} version=${version} /></${Guard}>
-      <${Tabs} tab=${tab} fantasy=${fantasy} />
-    </div>`;
+      ${tabs}
+    </div>${player(tabs)}`;
   }
-  return html`<div class="app">
+  return html`<div class="app" inert=${!!route.player}>
     <${Header} status=${status} league=${league} onLeague=${chooseLeague} job=${job} onRefresh=${refresh} now=${now} wide=${wide} tab=${tab} fantasy=${fantasy} onAdd=${openAdd} />
     <${JobStrip} job=${job} onClose=${closeJob} />
     <${StaleBanner} savedAt=${savedAt} />
@@ -646,8 +661,8 @@ function App() {
                 ? html`<${Matchup} league=${league} version=${version} />`
                 : html`<div class="empty">Loading…</div>`}
     </${Guard}></main>
-    <${Tabs} tab=${tab} fantasy=${fantasy} />
-  </div>`;
+    ${tabs}
+  </div>${player(tabs)}`;
 }
 
 render(html`<${App} />`, document.getElementById('root'));

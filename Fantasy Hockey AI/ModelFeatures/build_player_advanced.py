@@ -11,7 +11,7 @@ page shows, one row per player per season, under data/features/:
 
 `{stat}_pct` is his percentile (0-100, the share at or below him) among the season's forwards,
 defensemen or goalies with MIN_GAMES games (goalies: starts), NaN when he has fewer. It is of the
-value itself: fewer high-danger shots against is a low percentile, and the page picks the colour.
+value itself: fewer high-danger shots against is a low percentile, and the page flips it.
 Percentages are 0-100, PDO is on the 1000 scale.
 
 Reads files only, no database. Needs season_totals.parquet (build_season_history.py) for the careers.

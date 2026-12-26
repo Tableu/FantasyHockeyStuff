@@ -9,6 +9,7 @@
 import { html, useState, useEffect } from './vendor/htm-preact-3.1.1.mjs';
 import { api } from './api.js';
 import { DayPicker, dayName, shortDay, posLabel, Photo } from './layout.js';
+import { PlayerLink } from './player.js';
 import { stateLabel } from './games.js';
 
 const store = {
@@ -210,7 +211,7 @@ export function Matchup({ league, version, wide }) {
 // points: the week's, or that day's expected over what he scored.
 function playerCell(p, date, side, columns) {
   if (!p) return null;
-  const base = { name: p.name, photo: p.photo, elig: posLabel(p.positions), prob: '', probCls: '', info: '', top: '', bot: '', dim: false, tags: [] };
+  const base = { id: p.player_id, name: p.name, photo: p.photo, elig: posLabel(p.positions), prob: '', probCls: '', info: '', top: '', bot: '', dim: false, tags: [] };
   if (!date) {
     // Days with a lineup set (a day ahead has none: slot null).
     const counted = Object.values(p.days).filter((e) => e.counts && e.slot !== null);
@@ -284,7 +285,7 @@ function HeadToHead({ h2h, day }) {
     const sub = right
       ? html`${c.prob && html`<span class=${`pb pb-l ${c.probCls}`}>${c.prob}</span>`}<span class="el el-l">${c.elig}</span>`
       : html`<span class="el">${c.elig}</span>${c.prob && html`<span class=${`pb ${c.probCls}`}>${c.prob}</span>`}`;
-    const who = html`<span class="who"><span class=${`nm ${c.dim ? 'dim' : ''}`}>${c.name}</span>
+    const who = html`<span class="who"><${PlayerLink} id=${c.id} cls=${`nm ${c.dim ? 'dim' : ''}`}>${c.name}</${PlayerLink}>
       <span class="sub">${sub}</span></span>`;
     const face = html`<${Photo} src=${c.photo} name=${c.name} size=${36} />`;
     const tags = (c.info || c.tags.length > 0) && html`<div class="tags">

@@ -43,6 +43,10 @@ league the caller's cookie doesn't link -- with {"add": true} when it links none
                                bench, IR, each player's season in the league's scoring (roster.py).
     GET  /players              the app's Players screen from the newest plan: every free agent, his
                                season, ROS, waivers and the nights he plays the rest of this week (players.py)
+    GET  /player/{id}          one player's page: season, advanced stats with percentiles, game log and
+                               career, and in a league his owner, points and projections (playercard.py);
+                               id = the database's or the NHL's;
+                               works without a league. 404 for no such player, 503 with the database down
     GET  /choices              what you chose in the app (choices.py): {league,
                                choices: {days: {date: {moves}}, together}}
     PUT  /choices {choices}    replaces them; returns {league, choices}. Nothing is re-planned
@@ -122,6 +126,7 @@ import planpass  # noqa: E402
 import platforms  # noqa: E402
 import platforms.espn  # noqa: E402,F401
 import platforms.fleaflicker  # noqa: E402,F401
+import playercard  # noqa: E402
 import players as players_module  # noqa: E402
 import scheduled  # noqa: E402
 import simlayer  # noqa: E402
@@ -660,6 +665,7 @@ def make_app(worker: Worker) -> FastAPI:
     # The fantasy day (3:00 AM Pacific turn), from the server's clock: --now and --date hold here too.
     matchups = matchup_module.Matchups(
         today=lambda: worker.today() if worker.args.date else matchup_module.platform_today(worker.now()))
+    cards = playercard.Cards()
     plans_read = {}             # plan path -> (mtime, plan): the week's plans, read once each
 
     def read_plan(path):
@@ -735,6 +741,27 @@ def make_app(worker: Worker) -> FastAPI:
         workbench = (suggestions.plans_shown(plan, "this") or [{}])[0].get("workbench")
         return {"league": chosen.name, "file": path.name,
                 **players_module.players_view(plan, scoresets[chosen.name], workbench, photo, games_on)}
+
+    @app.get("/player/{player_id}")
+    def get_player(player_id: int, league: str | None = None):
+        """One player's page (playercard.py), in the caller's league or, with none, without fantasy."""
+        chosen = worker.league_or_none(league)
+        today = worker.today()
+        try:
+            facts = cards.facts(player_id, today)
+        except playercard.DatabaseDown as error:
+            print(f"/player/{player_id}: {error}", file=sys.stderr)
+            raise HTTPException(503, "player stats are unavailable right now")
+        if facts is None:
+            raise HTTPException(404, f"no player {player_id}")
+        plan = None
+        if chosen is not None:
+            path = worker.newest_plan(chosen)
+            plan = read_plan(path) if path else None
+        return {"league": chosen.name if chosen else None,
+                **cards.view(facts, today, configs[chosen.name].week_starts_on if chosen else "MON",
+                             scoresets[chosen.name] if chosen else None, plan,
+                             lambda nhl_id, team: live_games.headshot(nhl_id, team, today))}
 
     @app.get("/choices")
     def get_choices(league: str | None = None):
