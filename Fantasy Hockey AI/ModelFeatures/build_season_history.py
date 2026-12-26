@@ -20,7 +20,9 @@ Three files under data/features/:
 - `player_careers.parquet`: every season line on his landing page (`seasonTotals`, archived by
   pipeline/ingest/player_bio.py since 2026-10-03, backfilled by backfill_player_careers.py): one
   row per season, team, league and game type (2 regular season, 3 playoffs) with games, goals,
-  assists, points and PIM -- the AHL, junior, college and European seasons the rookie prior reads.
+  assists, points and PIM -- the AHL, junior, college and European seasons the rookie prior reads --
+  and, on NHL lines, +/- and faceoff % (0-1) for the player page's Career tab (archived since
+  2026-12-26; NaN on a page fetched before then, or in a league that does not report them).
 
 Birth dates come from players.parquet (build_players.py).
 
@@ -127,8 +129,13 @@ def landing_history(cursor) -> tuple:
                             "game_type": line.get("gameTypeId"), "team": line.get("teamName"),
                             "gp": line.get("gamesPlayed") or 0, "goals": line.get("goals") or 0,
                             "assists": line.get("assists") or 0, "points": line.get("points") or 0,
-                            "pim": line.get("pim") or 0})
-    return pd.DataFrame(drafts), pd.DataFrame(careers)
+                            "pim": line.get("pim") or 0,
+                            "plus_minus": line.get("plusMinus"),
+                            "faceoff_pct": line.get("faceoffWinningPctg")})
+    careers = pd.DataFrame(careers)
+    if len(careers):                # floats even when no page has them yet (all None = object)
+        careers[["plus_minus", "faceoff_pct"]] = careers[["plus_minus", "faceoff_pct"]].astype(float)
+    return pd.DataFrame(drafts), careers
 
 
 if __name__ == "__main__":

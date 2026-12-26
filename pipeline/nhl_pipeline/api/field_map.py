@@ -312,12 +312,13 @@ PLAYER_LANDING_KEYS = ("playerId", "isActive", "firstName", "lastName", "positio
                        "weightInPounds", "shootsCatches", "draftDetails", "currentTeamAbbrev",
                        "seasonTotals")
 CAREER_KEYS = ("season", "sequence", "leagueAbbrev", "gameTypeId", "gamesPlayed", "goals",
-               "assists", "points", "pim")
+               "assists", "points", "pim", "plusMinus", "faceoffWinningPctg")
 
 
 def career_rows(season_totals) -> list:
     """A landing payload's seasonTotals, one row per (season, team, league, game type) with only
-    CAREER_KEYS and the team's name -- the per-league counting stats every league reports."""
+    CAREER_KEYS and the team's name -- the counting stats every league reports, and the +/- and
+    faceoff % (0-1) that NHL rows carry, which Stats.SeasonTotals has not (the player page's Career)."""
     rows = []
     for row in season_totals or []:
         kept = {k: row[k] for k in CAREER_KEYS if k in row}
