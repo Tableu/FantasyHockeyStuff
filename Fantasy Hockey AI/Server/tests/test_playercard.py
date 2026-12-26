@@ -25,7 +25,7 @@ class Scores:
 def game(date, team=10, opp=20, **line):
     base = dict.fromkeys(["goals", "assists", "plus_minus", "ppg", "ppp", "shg", "shp", "shots", "hits", "blocks", "pim",
                           "fow", "fol", "takeaways", "giveaways", "pp_toi", "sh_toi"], 0)
-    return {"date": dt.date.fromisoformat(date), "team_id": team, "opp_id": opp, "home": 1, "us": 3, "them": 2,
+    return {"game_id": int(date.replace("-", "")), "date": dt.date.fromisoformat(date), "team_id": team, "opp_id": opp, "home": 1, "us": 3, "them": 2,
             "last_period": "REG", **base, "toi": 1200, "line": 1, "pair": None, "pp_unit": 1, **line}
 
 
@@ -42,8 +42,7 @@ def total(year, teams, **line):
 TOTALS = {FORWARD: [total(2024, "DET, MTL", goals=20), total(2019, "DET", goals=10), total(2003, "DET", goals=5, hits=None)],
           GOALIE: [{"year": 2025, "teams": "TBL", "gp": 58, "starts": 58, "wins": 39, "losses": 15, "ot_losses": 4,
                     "shutouts": 2, "shots_against": 1483, "saves": 1353, "goals_against": 132, "toi": 205845}]}
-DETAILS = {FORWARD: [{"year": 2024, "gp": 70, "fow": 60, "fol": 40, "takeaways": 9, "giveaways": 8, "pp_toi": 7000,
-                      "sh_toi": 700}]}
+DETAILS = {FORWARD: [{"year": 2024, "gp": 70, "fow": 60, "fol": 40, "takeaways": 9, "giveaways": 8}]}
 TEAM = {FORWARD: 20, DEFENSEMAN: 10, GOALIE: 10}
 NIGHTS = ["2026-12-21", "2026-12-22", "2026-12-25", "2026-12-26", "2026-12-28", "2027-01-05"]
 
@@ -111,6 +110,10 @@ def cards(tmp_path, monkeypatch):
               "losses": 0, "ot_losses": 0, "shutouts": 1}
     pd.DataFrame([starts, {**starts, "game_id": 6, "game_date": pd.Timestamp("2026-12-23"), "appeared": False}]
                  ).to_parquet(tmp_path / "goalie_starts_2026-27.parquet")
+    pd.DataFrame({"player_id": [FORWARD], "gp": [70], "pp_toi": [7000.0], "sh_toi": [700.0]}).to_parquet(
+        tmp_path / "advanced_skaters_2024-25.parquet")
+    pd.DataFrame({"player_id": [FORWARD], "game_id": [20261005], "pp_toi": [90.0], "sh_toi": [30.0]}).to_parquet(
+        tmp_path / "strength_toi_2026-27.parquet")
     page = {"league": "NHL", "game_type": 2, "player_id": FORWARD}
     pd.DataFrame([{**page, "season": "2024-25", "plus_minus": 5.0, "faceoff_pct": 0.6},
                   {**page, "season": "2024-25", "plus_minus": -2.0, "faceoff_pct": 0.4},
@@ -194,6 +197,16 @@ def test_goalie(cards):
     assert "projected" not in games.get("2027-01-05", {})
     assert out["advanced"]["percentiles"] == {"sv_pct": 66}
     assert rows(out["career"])[1]["fp"] == pytest.approx(39 * 3 - 15 * 1.5 + 4 + 5 + 1353 * .25 - 132)
+
+
+def test_power_play_time_is_the_on_ice_stats(cards):
+    LOGS[(FORWARD, 2026)][1]["pp_toi"] = 200                # not in the file yet: the box score's
+    try:
+        out = card(cards, FORWARD)
+    finally:
+        LOGS[(FORWARD, 2026)][1]["pp_toi"] = 0
+    assert [(r["pp_toi"], r["sh_toi"]) for r in rows(out["log"]["2026-27"])] == [(200, 0), (90, 30)]
+    assert (out["season"]["pp_toi_pg"], out["season"]["sh_toi_pg"]) == (145, 15)
 
 
 def test_nhl_id_finds_the_same_player(cards):

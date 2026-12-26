@@ -86,7 +86,7 @@ const ADVANCED = {
   toi_5v5_pg: ['5v5 TOI/g', minutes, 'Ice time per game at 5v5'],
   pp_toi_pg: ['PP TOI/g', minutes, 'Power-play time per game'],
   pp_share: ['PP share %', f1, "Share of his team's power-play time he was on the ice for, in games he played"],
-  oz_start_pct: ['OZ start %', f1, 'Share of his offensive and defensive zone faceoff shifts at 5v5 that started in the offensive zone'],
+  oz_start_pct: ['OZ start %', f1, 'Of his 5v5 shifts that began with a faceoff in either end, the share in the offensive zone. Faceoffs in the middle of a shift are not counted'],
   cf_pct: ['CF%', f1, 'Shot attempts for share with him on the ice, 5v5'],
   xg_pct: ['xG%', f1, 'Expected goals for share with him on the ice, 5v5'],
   xgf_60: ['xGF/60', f2, 'Expected goals his team creates per 60 minutes with him on the ice, 5v5'],

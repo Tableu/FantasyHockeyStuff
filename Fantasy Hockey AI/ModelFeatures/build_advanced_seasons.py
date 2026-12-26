@@ -1,12 +1,18 @@
 #!/usr/bin/env python
 """A season's advanced stats for the app's player page (plan: ~/.claude/plans/player-page.md), as the
 sums its boxes and By season table are worked out from -- counts, not percentages, so a rate can be
-changed without a rebuild. Two files under data/features/:
+changed without a rebuild. Three files under data/features/:
 
 - `advanced_skaters_{season}.parquet`: one row per skater, regular season, summed across teams.
 - `advanced_goalies_{season}.parquet`: one row per goalie per game he played (the game log shows
   xGA by game). `xga` is the model's own; build_player_advanced.py, which turns both files into what
   the page shows, scales it so a season's xGA equals its goals.
+- `strength_toi_{season}.parquet`: one row per skater per game, his power-play and short-handed
+  seconds, for the page's game log.
+
+Power-play and short-handed time come from the on-ice stats, which count the skaters on the ice each
+second. The box scores' (Stats.PlayerGameStats, calc/strength_toi.py) run a power play on to the next
+play after it ends, so the next unit is given time it did not have: 8% too much over the league.
 
 Play-by-play and shifts start in 2023-24, so that is the first season. Past seasons do not change:
 they are built once, on the PC, whose database holds them whole (the server's keeps this season's
@@ -31,6 +37,10 @@ log = logging.getLogger("advanced-seasons")
 
 REGULAR_SEASON = "2"
 POWER_PLAY = "3, 7, 11"             # 5v4, 5v3, 4v3
+# Reference.Situations with a skater more than the other side, and with one fewer, on a penalty: the
+# first's skaters on the ice (6 = the goalie pulled on the power play). 6v5 is not a power play.
+POWER_PLAY_SKATERS = {3: 5, 7: 5, 11: 4, 13: 6, 15: 6}
+SHORT_HANDED = "4, 8, 12, 14, 16"
 FIVE_ON_FIVE = "1551"               # Game.Plays.StrengthCode
 BLUE_LINE = 26                      # a faceoff further out than this is in an end zone
 # The active version only: a replaced one can be kept beside it for a rollback. The skater tables'
@@ -52,7 +62,7 @@ def skater_games(cursor, season_id: int) -> pd.DataFrame:
                COALESCE(p.PowerPlayGoals, 0) + COALESCE(p.PowerPlayAssists, 0) AS ppp,
                COALESCE(p.ShortHandedGoals, 0) + COALESCE(p.ShortHandedAssists, 0) AS shp,
                p.Shots AS shots, p.Hits AS hits, p.Blocks AS blocks, p.PenaltyMinutes AS pim,
-               p.TimeOnIceSeconds AS toi, p.PowerPlayTOISeconds AS pp_toi
+               p.TimeOnIceSeconds AS toi
         FROM Stats.PlayerGameStats p JOIN Game.Games g ON g.GameID = p.GameID
         WHERE g.SeasonID = ? AND g.GameType = ? AND p.PositionCode <> 'G' AND p.TimeOnIceSeconds > 0""", season_id)
     individual = fetch(cursor, f"""
@@ -65,6 +75,10 @@ def skater_games(cursor, season_id: int) -> pd.DataFrame:
     on_ice = fetch(cursor, f"""
         SELECT o.GameID AS game_id, o.PlayerID AS player_id,
                {on_ice_sum('TimeOnIceSeconds', extract.SITUATION_5V5)} AS toi_5v5,
+               {on_ice_sum('TimeOnIceSeconds', ", ".join(map(str, POWER_PLAY_SKATERS)))} AS pp_toi,
+               {on_ice_sum('TimeOnIceSeconds', SHORT_HANDED)} AS sh_toi,
+               {" + ".join(f"COALESCE({on_ice_sum('TimeOnIceSeconds', s)}, 0) / {n}"
+                           for s, n in POWER_PLAY_SKATERS.items())} AS pp_part,
                {on_ice_sum('CorsiFor', extract.SITUATION_5V5)} AS cf_5v5,
                {on_ice_sum('CorsiAgainst', extract.SITUATION_5V5)} AS ca_5v5,
                {on_ice_sum('GoalsFor', extract.SITUATION_5V5)} AS gf_5v5,
@@ -85,9 +99,9 @@ def skater_games(cursor, season_id: int) -> pd.DataFrame:
     counts = [c for c in games if c not in (*key, "team_id", "position")]
     # No analytics row = no events in that situation, not unknown (features/extract.py).
     games[counts] = games[counts].apply(pd.to_numeric).fillna(0).astype(float)
-    # The team's power-play time: five skaters are on for all of it.
-    games["team_pp_toi"] = games.groupby(["game_id", "team_id"])["pp_toi"].transform("sum") / 5
-    return games
+    # The team's power-play time: each second split over the skaters on for it, added up again.
+    games["team_pp_toi"] = games.groupby(["game_id", "team_id"])["pp_part"].transform("sum")
+    return games.drop(columns="pp_part")
 
 
 def on_ice_sum(column: str, situations) -> str:
@@ -173,6 +187,7 @@ def main():
         skaters, goalies = skater_season(games), goalie_games(cursor, season_id)
         paths.write_parquet(skaters, out / f"advanced_skaters_{season}.parquet")
         paths.write_parquet(goalies, out / f"advanced_goalies_{season}.parquet")
+        paths.write_parquet(games[["player_id", "game_id", "pp_toi", "sh_toi"]], out / f"strength_toi_{season}.parquet")
         log.info("%s: %d skaters, %d goalie games -> %s", season, len(skaters), len(goalies), out)
 
 

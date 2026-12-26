@@ -10,7 +10,8 @@ stats, game log and career, and in a league what he is worth there and who holds
 From the database (read-only, the app's only screen that asks it): who he is, his team's schedule, a
 skater's box scores this season and last, his season totals. From the nightly's files: a goalie's
 games (goalie_starts_*, advanced_goalies_*), the advanced stats with percentiles
-(player_advanced_*, build_player_advanced.py), +/- and faceoff % by season (player_careers).
+(player_advanced_*, build_player_advanced.py), power-play and short-handed time (strength_toi_*,
+advanced_skaters_*: the box scores' own is too high), +/- and faceoff % by season (player_careers).
 The box scores load at 4:00, so tonight's game is not in the log until then.
 
 Tables travel as {"columns": [...], "rows": [[...]]}: a season's log is 82 rows of 25 numbers.
@@ -186,7 +187,8 @@ class Cards:
             log = {}
             for year in (start, start - 1):
                 log[season_name(year)] = (self._goalie_log(player_id, season_name(year), teams) if goalie
-                                          else ask(SKATER_LOG_SQL, player_id, year))
+                                          else self._skater_log(ask(SKATER_LOG_SQL, player_id, year), player_id,
+                                                                season_name(year)))
             totals = ask(SEASON_TOTALS_SQL, player_id, 1 if goalie else 0, start)
             details = {} if goalie else {r["year"]: r for r in ask(SEASON_DETAILS_SQL, player_id, start)}
             loaded = ask("SELECT MAX(GameDate) AS day FROM Game.Games")[0]["day"]
@@ -238,6 +240,14 @@ class Cards:
         ranked = {c: rows.loc[rows[f"{c}_pct"].notna(), c] for c in rows.columns if f"{c}_pct" in rows.columns}
         return {"count": max((len(v) for v in ranked.values()), default=0),
                 "medians": {c: plain(v.median()) for c, v in ranked.items()}}
+
+    def _skater_log(self, rows: list, player_id: int, season: str) -> list:
+        """The box scores with the on-ice stats' power-play and short-handed time; a game not in the
+        file yet (loaded since the nightly) keeps the box score's."""
+        on_ice = {r["game_id"]: r for r in self.files.of(paths.FEATURES_DIR / f"strength_toi_{season}.parquet", player_id)}
+        for r in rows:
+            r.update({k: on_ice[r["game_id"]][k] for k in ("pp_toi", "sh_toi") if r["game_id"] in on_ice})
+        return rows
 
     def _goalie_log(self, player_id: int, season: str, teams: dict) -> list:
         """His appearances from goalie_starts (the shutout rule is its own), each with the model's
@@ -293,9 +303,8 @@ class Cards:
                     line.update({k: more[k] for k in ("fow", "takeaways", "giveaways")})
                     faced = (more["fow"] or 0) + (more["fol"] or 0)
                     line["fo_pct"] = 100 * more["fow"] / faced if faced else None
-                    if more["gp"]:
-                        line["pp_toi_pg"] = (more["pp_toi"] or 0) / more["gp"]
-                        line["sh_toi_pg"] = (more["sh_toi"] or 0) / more["gp"]
+                    for r in self.files.of(paths.FEATURES_DIR / f"advanced_skaters_{line['season']}.parquet", player_id):
+                        line["pp_toi_pg"], line["sh_toi_pg"] = r["pp_toi"] / r["gp"], r["sh_toi"] / r["gp"]
                 elif len(page) == 1:
                     share = page[0].get("faceoff_pct")
                     # 0: none taken, or none won; NaN: not on his page.
@@ -429,7 +438,7 @@ def weeks(facts: dict, today: dt.date, starts_on: str, weights: dict | None, wor
 
 
 SKATER_LOG_SQL = """
-    SELECT g.GameDate AS date, p.TeamID AS team_id,
+    SELECT g.GameID AS game_id, g.GameDate AS date, p.TeamID AS team_id,
            CASE WHEN g.HomeTeamID = p.TeamID THEN g.AwayTeamID ELSE g.HomeTeamID END AS opp_id,
            CASE WHEN g.HomeTeamID = p.TeamID THEN 1 ELSE 0 END AS home,
            CASE WHEN g.HomeTeamID = p.TeamID THEN g.HomeScore ELSE g.AwayScore END AS us,
@@ -461,9 +470,8 @@ SEASON_TOTALS_SQL = """
     WHERE t.PlayerID = ? AND t.IsGoalie = ? AND s.StartYear < ? ORDER BY s.StartYear DESC"""
 
 SEASON_DETAILS_SQL = """
-    SELECT s.StartYear AS year, SUM(t.GamesPlayed) AS gp, SUM(COALESCE(t.FaceoffWins, 0)) AS fow,
+    SELECT s.StartYear AS year, SUM(COALESCE(t.FaceoffWins, 0)) AS fow,
            SUM(COALESCE(t.FaceoffLosses, 0)) AS fol, SUM(COALESCE(t.Takeaways, 0)) AS takeaways,
-           SUM(COALESCE(t.Giveaways, 0)) AS giveaways, SUM(COALESCE(t.PowerPlayTOISeconds, 0)) AS pp_toi,
-           SUM(COALESCE(t.ShortHandedTOISeconds, 0)) AS sh_toi
+           SUM(COALESCE(t.Giveaways, 0)) AS giveaways
     FROM Stats.PlayerSeasonStats t JOIN Reference.Seasons s ON s.SeasonID = t.SeasonID
     WHERE t.PlayerID = ? AND s.StartYear < ? GROUP BY s.StartYear"""
