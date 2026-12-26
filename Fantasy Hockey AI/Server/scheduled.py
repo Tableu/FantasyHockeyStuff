@@ -4,8 +4,9 @@ run_player_teams.cmd and run_live_snapshot.cmd:
 
     nightly        04:00            run_daily, then the season's lineup rows, goalie starts, season
                                     stats, season history and feature table, then every skater's
-                                    rest-of-season projection; on the container's own database, then
-                                    the copy-back of it into the PC's (sync_back.py)
+                                    rest-of-season projection and the player page's advanced stats;
+                                    on the container's own database, then the copy-back of it into
+                                    the PC's (sync_back.py)
     player_teams   05:00            import_player_teams, build_players
     injuries       10:00, 15:00     the full injury listing (snapshot_live --kind injuries), build_players
     settings_check 15:45            each live choice put back to strategy.json's, on today's read: does
@@ -66,7 +67,10 @@ def steps(name: str, day: dt.date, copy_from: str | None = None) -> list:
                 (MODEL_FEATURES, ["build_season_history.py"]),
                 (MODEL_FEATURES, ["build_feature_table.py", "--season", season]),
                 (PROJECTIONS, ["ros_predict.py", "--season", season, "--min-games-played", "0",
-                               "--weights", "points-league"])] + copy_back
+                               "--weights", "points-league"]),
+                # After the projections: only the player page reads these, so a failure costs no plan.
+                (MODEL_FEATURES, ["build_advanced_seasons.py", "--season", season]),
+                (MODEL_FEATURES, ["build_player_advanced.py"])] + copy_back
     if name == "player_teams":
         # import_platform_ids: ids the preseason imports missed (call-ups), so a league that rosters
         # one names him (2026-11-01: Matt Tomkins hidden in beagles, Elias N. Pettersson in espn-la).

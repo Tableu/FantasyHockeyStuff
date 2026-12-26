@@ -1,0 +1,172 @@
+#!/usr/bin/env python
+"""The player page's Advanced numbers (plan: ~/.claude/plans/player-page.md): every season's sums
+(advanced_skaters_*.parquet / advanced_goalies_*.parquet, build_advanced_seasons.py) as the stats the
+page shows, one row per player per season, under data/features/:
+
+- `player_advanced_skaters.parquet`: `group` (F or D), `gp`, the 17 SKATER_STATS, and his expected
+  goals, assists and PP points with the counts scored as they happened -- the server prices those at
+  a league's own values for xFP/g.
+- `player_advanced_goalies.parquet`: `gp`, `starts`, the 12 GOALIE_STATS and `xga_scale`, which the
+  game log multiplies a game's xGA by.
+
+`{stat}_pct` is his percentile (0-100, the share at or below him) among the season's forwards,
+defensemen or goalies with MIN_GAMES games (goalies: starts), NaN when he has fewer. It is of the
+value itself: fewer high-danger shots against is a low percentile, and the page picks the colour.
+Percentages are 0-100, PDO is on the 1000 scale.
+
+Reads files only, no database. Needs season_totals.parquet (build_season_history.py) for the careers.
+
+    python build_player_advanced.py
+"""
+
+import argparse
+import logging
+
+import numpy as np
+import pandas as pd
+
+import paths
+
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+log = logging.getLogger("player-advanced")
+
+MIN_GAMES = 10
+MIN_CAREER_SHOTS = 200              # before his career SH% is one to compare with
+MIN_CAREER_SHOTS_AGAINST = 1500     # the same for a goalie's SV%
+
+SKATER_STATS = ["attempts_pg", "chances_pg", "high_danger_pg", "ixg_pg",
+                "toi_5v5_pg", "pp_toi_pg", "pp_share", "oz_start_pct",
+                "cf_pct", "xg_pct", "xgf_60",
+                "goals_minus_ixg", "sh_pct", "sh_pct_vs_career", "on_ice_sh_pct", "ipp", "pdo"]
+GOALIE_STATS = ["sv_pct", "gsax", "sv_pct_5v5", "quality_start_pct",
+                "start_share", "shots_per_start", "xga_per_start", "high_danger_per_start",
+                "goals_for_per_start", "win_pct",
+                "sv_pct_vs_career", "high_danger_sv_pct"]
+
+# What a unit of each expected stat was worth over 2024-25, by position: goals per ixG, assists per
+# teammates' xG with him on the ice, PP points per on-ice PP xG. Tested on the three seasons: closer
+# to a player's later FP/g than his FP/g so far (plan, History).
+XFP_SCALES = {"F": (1.006, 0.511, 0.646), "D": (1.026, 0.318, 0.631)}
+COUNTED = ["shp", "shots", "pim", "hits", "blocks"]     # xFP/g takes these as they happened
+
+
+def percentiles(stats: pd.DataFrame, qualified: pd.Series, groups: pd.Series) -> pd.DataFrame:
+    ranks = stats[qualified].groupby(groups[qualified]).rank(pct=True) * 100
+    return ranks.reindex(stats.index).add_suffix("_pct")
+
+
+def finite(stats: pd.DataFrame) -> pd.DataFrame:
+    """A rate over nothing (no shots, no goals on the ice) is unknown, not infinite."""
+    return stats.replace([np.inf, -np.inf], np.nan)
+
+
+def skater_table(sums: pd.DataFrame, totals: pd.DataFrame, season: str) -> pd.DataFrame:
+    a = sums.set_index("player_id")
+    group = pd.Series(np.where(a["position"] == "D", "D", "F"), index=a.index)
+    past = totals[~totals["is_goalie"] & (totals["season"] < season)].groupby("player_id")[["goals", "shots"]].sum()
+    past = past[past["shots"] >= MIN_CAREER_SHOTS]
+    career_sh = (past["goals"] / past["shots"]).reindex(a.index)
+    sh = a["goals"] / a["shots"]
+    stats = finite(pd.DataFrame({
+        "attempts_pg": a["attempts"] / a["gp"],
+        "chances_pg": a["chances"] / a["gp"],
+        "high_danger_pg": a["high_danger"] / a["gp"],
+        "ixg_pg": a["ixg"] / a["gp"],
+        "toi_5v5_pg": a["toi_5v5"] / a["gp"] / 60,                      # minutes
+        "pp_toi_pg": a["pp_toi"] / a["gp"] / 60,
+        "pp_share": 100 * a["pp_toi"] / a["team_pp_toi"],
+        "oz_start_pct": 100 * a["oz_starts"] / (a["oz_starts"] + a["dz_starts"]),
+        "cf_pct": 100 * a["cf_5v5"] / (a["cf_5v5"] + a["ca_5v5"]),
+        "xg_pct": 100 * a["xgf_5v5"] / (a["xgf_5v5"] + a["xga_5v5"]),
+        "xgf_60": 3600 * a["xgf_5v5"] / a["toi_5v5"],
+        "goals_minus_ixg": a["goals"] - a["ixg"],
+        "sh_pct": 100 * sh,
+        "sh_pct_vs_career": 100 * (sh - career_sh),
+        "on_ice_sh_pct": 100 * a["gf_5v5"] / a["sf_5v5"],
+        "ipp": 100 * (a["goals"] + a["assists"]) / a["gf_all"],
+        "pdo": 1000 * (a["gf_5v5"] / a["sf_5v5"] + 1 - a["ga_5v5"] / a["sa_5v5"]),
+    })[SKATER_STATS])
+    scale = pd.DataFrame(XFP_SCALES, index=["goals", "assists", "ppp"]).T.loc[group].set_index(a.index)
+    expected = pd.DataFrame({
+        "x_goals": scale["goals"] * a["ixg"],
+        "x_assists": scale["assists"] * (a["xgf_all"] - a["ixg"]),
+        "x_ppp": scale["ppp"] * a["xgf_pp"]})
+    table = pd.concat([a[["gp"]], stats, percentiles(stats, a["gp"] >= MIN_GAMES, group),
+                       expected, a[COUNTED]], axis=1)
+    table.insert(0, "group", group)
+    table.insert(0, "season", season)
+    return table.reset_index()
+
+
+def goalie_table(games: pd.DataFrame, totals: pd.DataFrame, season: str) -> pd.DataFrame:
+    g = games.copy()
+    shots, goals = g["shots_against"].sum(), g["goals_against"].sum()
+    league_sv = 1 - goals / shots
+    scale = goals / g["xga"].sum()
+    g["xga"] *= scale                                   # the season's xGA adds up to its goals
+    g["quality"] = g["saves"] / g["shots_against"].clip(lower=1) >= league_sv
+    g["won"] = g["decision"] == "W"
+    started = g[g["is_starter"].astype(bool)]
+    counts = ["shots_against", "saves", "goals_against", "xga", "high_danger_shots", "high_danger_goals",
+              "shots_5v5", "goals_5v5", "team_score", "quality", "won"]
+    a = g.groupby("player_id")[counts].sum().astype(float)
+    b = started.groupby("player_id")[counts].sum().astype(float).reindex(a.index)
+    starts = started.groupby("player_id").size().reindex(a.index, fill_value=0)
+    # A traded goalie's share is of an average of his teams' games.
+    team_games = g.groupby("team_id")["game_id"].nunique()
+    his_teams = g.drop_duplicates(["player_id", "team_id"])
+    available = his_teams["team_id"].map(team_games).groupby(his_teams["player_id"]).mean()
+
+    # His career against each season's own league SV%: the league's has fallen .024 since 2014-15.
+    past = totals[totals["is_goalie"] & (totals["season"] < season)]
+    league = past.groupby("season")[["saves", "shots_against"]].sum()
+    above = past["saves"] - past["shots_against"] * past["season"].map(league["saves"] / league["shots_against"])
+    career = pd.DataFrame({"above": above, "shots": past["shots_against"]}).groupby(past["player_id"]).sum()
+    career = career[career["shots"] >= MIN_CAREER_SHOTS_AGAINST]
+    sv = a["saves"] / a["shots_against"]
+    stats = finite(pd.DataFrame({
+        "sv_pct": 100 * sv,
+        "gsax": a["xga"] - a["goals_against"],
+        "sv_pct_5v5": 100 * (1 - a["goals_5v5"] / a["shots_5v5"]),
+        "quality_start_pct": 100 * b["quality"] / starts,
+        "start_share": 100 * starts / available,
+        "shots_per_start": b["shots_against"] / starts,
+        "xga_per_start": b["xga"] / starts,
+        "high_danger_per_start": b["high_danger_shots"] / starts,
+        "goals_for_per_start": b["team_score"] / starts,
+        "win_pct": 100 * b["won"] / starts,
+        "sv_pct_vs_career": 100 * (sv - league_sv - (career["above"] / career["shots"]).reindex(a.index)),
+        "high_danger_sv_pct": 100 * (1 - a["high_danger_goals"] / a["high_danger_shots"]),
+    })[GOALIE_STATS])
+    everyone = pd.Series("G", index=a.index)
+    table = pd.concat([stats, percentiles(stats, starts >= MIN_GAMES, everyone)], axis=1)
+    table.insert(0, "starts", starts)
+    table.insert(0, "gp", g.groupby("player_id").size())
+    table.insert(0, "season", season)
+    table["xga_scale"] = scale
+    return table.reset_index()
+
+
+def build(kind: str, make, totals: pd.DataFrame) -> pd.DataFrame:
+    prefix = f"advanced_{kind}_"
+    files = sorted(paths.FEATURES_DIR.glob(f"{prefix}*.parquet"))
+    if not files:
+        raise SystemExit(f"no {prefix}*.parquet -- run build_advanced_seasons.py first")
+    table = pd.concat([make(pd.read_parquet(f), totals, f.stem.removeprefix(prefix)) for f in files],
+                      ignore_index=True)
+    paths.write_parquet(table, paths.FEATURES_DIR / f"player_advanced_{kind}.parquet")
+    return table
+
+
+def main():
+    argparse.ArgumentParser(description=__doc__.splitlines()[0]).parse_args()
+    totals = pd.read_parquet(paths.FEATURES_DIR / "season_totals.parquet")
+    totals["is_goalie"] = totals["is_goalie"].astype(bool)
+    skaters = build("skaters", skater_table, totals)
+    goalies = build("goalies", goalie_table, totals)
+    log.info("%d skater and %d goalie seasons, %s to %s -> %s", len(skaters), len(goalies),
+             skaters["season"].min(), skaters["season"].max(), paths.FEATURES_DIR)
+
+
+if __name__ == "__main__":
+    main()

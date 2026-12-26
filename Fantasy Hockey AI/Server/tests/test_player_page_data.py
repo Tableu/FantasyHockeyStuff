@@ -1,11 +1,14 @@
-"""The player page's stored data (plan player-page, step 1), offline: what is kept of a player's NHL
-page (pipeline field_map.career_rows) and the season sums of the advanced stats
-(ModelFeatures/build_advanced_seasons.py)."""
+"""The player page's stored data (plan player-page, steps 1-2), offline: what is kept of a player's NHL
+page (pipeline field_map.career_rows), the season sums of the advanced stats
+(ModelFeatures/build_advanced_seasons.py), the stats and percentiles made of them
+(build_player_advanced.py) and their place in the nightly job."""
 
+import datetime as dt
 import importlib.util
 import sys
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 import pytest
 
@@ -17,19 +20,32 @@ from nhl_pipeline.api import field_map  # noqa: E402
 
 
 @pytest.fixture
-def advanced(monkeypatch):
-    """build_advanced_seasons, whose `paths` and `features` are ModelFeatures' own: the server's
-    modules of those names are put back afterwards."""
+def load(monkeypatch):
+    """Imports a ModelFeatures script, whose `paths` and `features` are that folder's own: the
+    server's modules of those names are put back afterwards."""
     names = ("paths", "nhlstats_db", "features", "features.extract")
     for name in names:
         monkeypatch.delitem(sys.modules, name, raising=False)
     monkeypatch.syspath_prepend(str(FEATURES))
-    spec = importlib.util.spec_from_file_location("build_advanced_seasons", FEATURES / "build_advanced_seasons.py")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    yield module
+
+    def script(name):
+        spec = importlib.util.spec_from_file_location(name, FEATURES / f"{name}.py")
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module
+    yield script
     for name in names:
         sys.modules.pop(name, None)
+
+
+@pytest.fixture
+def advanced(load):
+    return load("build_advanced_seasons")
+
+
+@pytest.fixture
+def ranked(load):
+    return load("build_player_advanced")
 
 
 def test_career_rows_keep_plus_minus_and_faceoffs():
@@ -65,3 +81,59 @@ def test_zone_starts(advanced, monkeypatch):
     assert list(starts.loc[7, ["oz_starts", "dz_starts"]]) == [1, 0]      # the centre faceoff is neither
     assert list(starts.loc[8, ["oz_starts", "dz_starts"]]) == [0, 1]
     assert 9 not in starts.index
+
+
+TOTALS = pd.DataFrame({
+    "player_id": [1, 1, 2, 50, 50], "season": ["2024-25", "2025-26", "2025-26", "2025-26", "2026-27"],
+    "is_goalie": [False, False, False, True, True], "goals": [20, 10, 1, 0, 0], "shots": [200, 100, 50, 0, 0],
+    "saves": [0, 0, 0, 1840, 0], "shots_against": [0, 0, 0, 2000, 0]})
+
+
+def skater_sums(**columns):
+    base = {"player_id": [1, 2, 3, 4], "position": ["C", "L", "D", "R"], "gp": [10, 20, 10, 9]}
+    counts = ["goals", "assists", "ppp", "shp", "shots", "hits", "blocks", "pim", "toi", "pp_toi", "attempts",
+              "chances", "high_danger", "ixg", "toi_5v5", "cf_5v5", "ca_5v5", "gf_5v5", "ga_5v5", "sf_5v5",
+              "sa_5v5", "xgf_5v5", "xga_5v5", "gf_all", "xgf_all", "xgf_pp", "oz_starts", "dz_starts", "team_pp_toi"]
+    return pd.DataFrame({**base, **{c: [10.0] * 4 for c in counts}, **columns})
+
+
+def test_skater_percentiles_are_within_position_and_need_ten_games(ranked):
+    sums = skater_sums(attempts=[50.0, 40.0, 90.0, 90.0], shots=[40.0, 0.0, 10.0, 10.0], goals=[8.0, 0.0, 1.0, 1.0])
+    table = ranked.skater_table(sums, TOTALS, "2026-27").set_index("player_id")
+    assert list(table["group"]) == ["F", "F", "D", "F"]
+    assert list(table["attempts_pg_pct"][:3]) == [100, 50, 100]          # 5 a game over 2; the D is alone
+    assert table.loc[4, "attempts_pg"] == 10 and np.isnan(table.loc[4, "attempts_pg_pct"])   # 9 games
+    assert table.loc[1, "sh_pct_vs_career"] == pytest.approx(10)         # 20% now, 30 of 300 before
+    assert np.isnan(table.loc[2, "sh_pct"]) and np.isnan(table.loc[2, "sh_pct_vs_career"])   # no shots
+
+
+def test_expected_points_by_position(ranked):
+    sums = skater_sums(ixg=[2.0] * 4, xgf_all=[12.0] * 4, xgf_pp=[3.0] * 4)
+    table = ranked.skater_table(sums, TOTALS, "2026-27").set_index("player_id")
+    assert list(table.loc[1, ["x_goals", "x_assists", "x_ppp"]]) == pytest.approx([2.012, 5.11, 1.938])
+    assert list(table.loc[3, ["x_goals", "x_assists", "x_ppp"]]) == pytest.approx([2.052, 3.18, 1.893])
+
+
+def test_goalie_table(ranked):
+    """Team 5 plays ten games: goalie 50 starts nine and relieves in the tenth, which 51 starts."""
+    row = {"team_id": 5, "decision": "W", "shots_against": 30, "saves": 28, "goals_against": 2, "team_score": 3,
+           "xga": 1.0, "high_danger_shots": 5, "high_danger_goals": 1, "shots_5v5": 25, "goals_5v5": 1}
+    games = pd.DataFrame([{**row, "game_id": i, "player_id": 50, "is_starter": 1} for i in range(9)]
+                         + [{**row, "game_id": 9, "player_id": 50, "is_starter": 0, "decision": None},
+                            {**row, "game_id": 9, "player_id": 51, "is_starter": 1, "decision": "L"}])
+    table = ranked.goalie_table(games, TOTALS, "2026-27").set_index("player_id")
+    assert list(table["gp"]) == [10, 1] and list(table["starts"]) == [9, 1]
+    assert table.loc[50, "start_share"] == pytest.approx(90)
+    assert table.loc[50, "win_pct"] == 100 and table.loc[51, "win_pct"] == 0
+    assert table["xga_scale"].iloc[0] == pytest.approx(2)               # 22 goals on 11 xGA
+    assert table.loc[50, "gsax"] == pytest.approx(0)
+    assert np.isnan(table.loc[50, "sv_pct_pct"])                        # nine starts: no percentile
+    assert table.loc[50, "sv_pct_vs_career"] == pytest.approx(0)        # league average then and now
+    assert np.isnan(table.loc[51, "sv_pct_vs_career"])                  # no career
+
+
+def test_nightly_builds_them_before_the_copy_back():
+    import scheduled
+    names = [command[0] for _, command in scheduled.steps("nightly", dt.date(2026, 12, 26), "db,1433")]
+    assert names.index("build_season_history.py") < names.index("build_advanced_seasons.py")
+    assert names[-3:] == ["build_advanced_seasons.py", "build_player_advanced.py", "sync_back.py"]

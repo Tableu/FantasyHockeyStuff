@@ -5,11 +5,13 @@ changed without a rebuild. Two files under data/features/:
 
 - `advanced_skaters_{season}.parquet`: one row per skater, regular season, summed across teams.
 - `advanced_goalies_{season}.parquet`: one row per goalie per game he played (the game log shows
-  xGA by game). `xga` is the model's own; the page scales it so a season's xGA equals its goals.
+  xGA by game). `xga` is the model's own; build_player_advanced.py, which turns both files into what
+  the page shows, scales it so a season's xGA equals its goals.
 
 Play-by-play and shifts start in 2023-24, so that is the first season. Past seasons do not change:
 they are built once, on the PC, whose database holds them whole (the server's keeps this season's
-only, Server/db_seed.py). This season's come from either.
+only, Server/db_seed.py). This season's is rebuilt nightly (Server/scheduled.py); before its first
+game there is nothing to build, which is not an error: a failing step would stop the nightly.
 
     python build_advanced_seasons.py --season 2023-24 --season 2024-25 --season 2025-26
 """
@@ -162,6 +164,9 @@ def main():
     out = paths.ensure(paths.FEATURES_DIR)
     for season, season_id in extract.season_ids_for(cursor, args.season).items():
         games = skater_games(cursor, season_id)
+        if games.empty:
+            log.warning("%s: no regular-season games yet, nothing written", season)
+            continue
         # A season trimmed from this database would write zeros that read as a player with no chances.
         if not games["cf_5v5"].sum():
             raise SystemExit(f"{season}: no on-ice stats in this database -- build it on the PC's")
