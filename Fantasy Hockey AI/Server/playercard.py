@@ -12,6 +12,8 @@ skater's box scores this season and last, his season totals. From the nightly's 
 games (goalie_starts_*, advanced_goalies_*), the advanced stats with percentiles
 (player_advanced_*, build_player_advanced.py), power-play and short-handed time (strength_toi_*,
 advanced_skaters_*: the box scores' own is too high), +/- and faceoff % by season (player_careers).
+His injury status is the merged report's (injury_status.parquet, written after each injury
+snapshot), the same with a league or without.
 The box scores load at 4:00, so tonight's game is not in the log until then.
 
 Tables travel as {"columns": [...], "rows": [[...]]}: a season's log is 82 rows of 25 numbers.
@@ -28,6 +30,7 @@ import pandas as pd
 import pyodbc
 
 import corelayer  # noqa: F401 -- Core/ on sys.path
+import livepaths
 import paths
 import roster
 
@@ -312,6 +315,16 @@ class Cards:
             out.append(line)
         return out
 
+    def status(self, player_id: int) -> str | None:
+        """OUT, SUSP, DTD or GTD as the plan labels them, None when he is not reported hurt. Not kept
+        with his facts: the file follows the day's injury reports."""
+        found = self.files.of(livepaths.injury_status(), player_id)
+        if not found:
+            return None
+        if found[0]["gtd"]:
+            return "GTD"
+        return None if found[0]["status"] == "ACTIVE" else plain(found[0]["status"])
+
     # ---------- the answer ----------
 
     def view(self, facts: dict, today: dt.date, starts_on: str = "MON", scoreset=None, plan: dict | None = None,
@@ -339,7 +352,8 @@ class Cards:
         stats = [c for c in columns if f"{c}_pct" in columns]
         lead = ["season", "gp"] + (["starts"] if goalie else [])
         return {
-            "player": {**player, "photo": photo(player["nhl_id"], player["team"])},
+            "player": {**player, "photo": photo(player["nhl_id"], player["team"]),
+                       "status": self.status(player["player_id"])},
             "goalie": goalie, "today": today.isoformat(), "season_name": facts["season"], "season": season,
             "scoring": weights, "fantasy": word,
             "weeks": weeks(facts, today, starts_on, weights, word),

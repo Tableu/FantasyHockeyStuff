@@ -401,7 +401,8 @@ function Head({ data, onBack, wide, from }) {
     <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"></path></svg>${!wide && from}</button>`;
   const held = owner && html`<span class="pl-owner"><span class="k">Owner</span>
     <span class="t">${owner.team || (word.waivers ? 'On waivers' : 'Free agent')}</span></span>`;
-  const status = word && word.status && word.status !== 'ACTIVE' ? word.status : null;
+  // An answer saved before the server sent his status itself has only the plan's.
+  const status = p && ('status' in p ? p.status : word && word.status !== 'ACTIVE' && word.status);
   const who = p && html`<div class="pl-who">
     <${Photo} src=${p.photo} name=${p.name} size=${wide ? 76 : 64} />
     <div class="t"><h1>${p.name}${status && html` <span class="pl-status" title=${STATUS_TITLE[status]}>${status}</span>`}</h1>

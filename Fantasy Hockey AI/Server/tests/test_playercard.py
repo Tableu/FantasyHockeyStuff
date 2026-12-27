@@ -225,6 +225,16 @@ def test_last_night_not_loaded_yet(cards):
     assert cards.view(facts, TODAY, "MON", Scores, plan())["weeks"][0]["games"][0]["played"] is None
 
 
+def test_injury_status_needs_no_league(cards, tmp_path):
+    assert card(cards, FORWARD, scores=None)["player"]["status"] is None        # no report file yet
+    report = lambda *rows: pd.DataFrame(rows, columns=["player_id", "status", "gtd"]).to_parquet(
+        tmp_path / "injury_status.parquet")
+    report((FORWARD, "OUT", False), (DEFENSEMAN, "ACTIVE", True), (GOALIE, "ACTIVE", False))
+    assert [card(cards, p, scores=None)["player"]["status"] for p in (FORWARD, DEFENSEMAN, GOALIE)] == ["OUT", "GTD", None]
+    # In a league it is still the report's, not an older plan's.
+    assert card(cards, GOALIE, plan(roster=[row(GOALIE, status="OUT")]))["player"]["status"] is None
+
+
 def test_without_a_league(cards):
     out = card(cards, FORWARD, scores=None)
     assert out["fantasy"] is None and out["scoring"] is None and "fp" not in out["season"]
