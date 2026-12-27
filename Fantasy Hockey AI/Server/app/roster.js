@@ -24,7 +24,7 @@ function seasonCells(row, columns, perGame) {
   const cells = [
     { text: s.gp ? f2(s.fp) : '', cls: 'f' },
     { text: s.fp_per_game === null ? '' : f2(s.fp_per_game), cls: 'f', weight: 600 },
-    { text: row.ros === null || row.ros === undefined ? '' : Math.round(row.ros), cls: 'f' },
+    { text: row.ros === null || row.ros === undefined ? '' : Math.round(row.ros), cls: 'f ros proj' },
   ];
   for (const [key] of columns) {
     const v = seasonValue(row, key, perGame);
@@ -42,7 +42,7 @@ const TITLES = {
 
 function heads(goalie, columns) {
   const F = (label, strong) => ({ label, cls: 'f', strong });
-  return [{ ...F('FP'), key: 'fp' }, { ...F('FP/g', true), key: 'fp_per_game' }, { ...F('ROS'), key: 'ros' },
+  return [{ ...F('FP'), key: 'fp' }, { ...F('FP/g', true), key: 'fp_per_game' }, { ...F('ROS'), key: 'ros', cls: 'f ros', proj: true },
     ...columns.map(([key, label]) => ({ label, key })), ...(goalie ? [{ label: 'SV%', key: 'sv_pct' }] : [])]
     .map((c) => ({ ...c, title: TITLES[c.label] }));
 }
@@ -70,7 +70,7 @@ function Group({ group, columns, span, sort, onSort, perGame }) {
   return html`<tbody>
     <tr class="sub">
       <th scope="colgroup" class="stick">${group.name}</th>
-      ${cols.map((c) => html`<${SortHead} id=${c.key} label=${c.label} title=${c.title} cls=${c.cls} sort=${sort} onSort=${onSort}
+      ${cols.map((c) => html`<${SortHead} id=${c.key} label=${c.label} title=${c.title} cls=${c.cls} proj=${c.proj} sort=${sort} onSort=${onSort}
         style=${c.strong ? 'color: var(--text)' : ''} />`)}
       ${pad.map(() => html`<th aria-hidden="true"></th>`)}
     </tr>

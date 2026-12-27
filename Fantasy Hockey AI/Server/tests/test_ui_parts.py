@@ -20,6 +20,7 @@ OWN_COPIES = {
     r"class=\"pl-tabs\"": "PageTabs",
     r"aria-sort=": "SortHead",
     r"class=\"pl-(head|box|day)\b|class=\$\{`pl-(box|day)": "PageHead, StatBox or DayBox",
+    r"class=[^>]*\bpoints\b": "Points",
     r"Loading…": "Loading",
     r"^const store = ": "store",
 }

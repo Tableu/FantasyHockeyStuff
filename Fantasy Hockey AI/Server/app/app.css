@@ -154,6 +154,13 @@ pre.lines { margin: 0; padding: 8px 12px; background: var(--ground-2); border-bo
 .owner.you { color: var(--you); }
 .owner.opp { color: var(--opp); }
 .owner.other { color: var(--text-2); font-weight: 500; }
+/* A projection: slanted and muted, so it never reads as a result. */
+.proj { font-style: italic; color: var(--text-2); }
+.proj.word { font-size: 10px; font-weight: 500; text-transform: none; letter-spacing: 0; }
+.points { display: inline-flex; flex-direction: column; font-family: var(--mono); }
+.points > .proj { font-weight: 500; }
+.points > .sm { font-size: 11px; font-weight: 400; }
+.points > .dim { color: var(--text-3); }
 .pcell { display: flex; align-items: center; gap: 7px; min-width: 0; }
 .pcol { min-width: 0; display: flex; flex-direction: column; align-items: flex-start; line-height: 1.25; }
 .plink.named { color: var(--text); font-weight: 600; text-decoration: underline; text-underline-offset: 2px; }
@@ -172,6 +179,7 @@ table.roster th, table.roster td { border-bottom: 1px solid var(--rule); padding
 table.roster tr.sub th { background: var(--ground-3); color: var(--text-3); font-family: var(--sans); font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; height: 24px; }
 table.roster .stick { position: sticky; left: 0; z-index: 1; text-align: left; font-family: var(--sans); font-size: 13.5px; font-weight: 500; border-right: 1px solid var(--rule); width: 186px; min-width: 186px; max-width: 186px; overflow: hidden; text-overflow: ellipsis; padding-left: 12px; }
 table.roster .f { width: 46px; min-width: 46px; max-width: 46px; }
+table.roster .f.ros { width: 64px; min-width: 64px; max-width: 64px; }
 table.roster .txt { text-align: left; font-family: var(--sans); font-size: 12.5px; }
 table.roster td.dim { color: var(--text-3); }
 table.roster td.warn { color: var(--warn); }
@@ -379,7 +387,7 @@ table.list td.unit { font-weight: 600; color: var(--text-3); }
 .ws-side.right { align-items: flex-end; text-align: right; }
 .ws-side .nm { font-size: 13px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 .ws-side .pts { font-size: 30px; font-weight: 600; line-height: 1.05; }
-.ws-side .proj { font-size: 11px; color: var(--text-3); }
+.ws-side .proj { font-size: 11px; }
 .week-score .vs { font-size: 12px; color: var(--text-3); padding-bottom: 22px; }
 .ws-win { margin-top: 10px; display: flex; flex-direction: column; gap: 4px; }
 .ws-bar { display: flex; height: 8px; border-radius: 4px; overflow: hidden; gap: 2px; }
@@ -391,10 +399,11 @@ table.list td.unit { font-weight: 600; color: var(--text-3); }
 .tonight > div:first-child { border-right: 1px solid var(--rule); }
 .tonight .k { font-size: 11px; color: var(--text-3); }
 .tonight .v { font-size: 20px; font-weight: 600; }
-.tonight .v .dim { font-size: 13px; color: var(--text-3); }
+.tonight .v .dim, .tonight .v .proj { font-size: 13px; color: var(--text-3); }
 .tonight .c { font-size: 11px; color: var(--text-2); }
 table.list.byday tr.live-row td { background: #111A2B; font-weight: 600; }
-table.list.byday tr.proj-row td { color: var(--text-3); font-style: italic; }
+table.list.byday td .proj { font-weight: 400; }
+table.list.byday tr.proj-row td { color: var(--text-2); font-style: italic; }
 table.list .strong { font-weight: 700; }
 
 /* Offline and pull-to-refresh (P6) */
@@ -613,6 +622,7 @@ table.roster.fa td.fa-empty div { position: sticky; left: 0; max-width: min(100v
 .plan-top .seg button { height: 28px; padding: 0 9px; font-size: 12px; }
 .plan-top .wk { font-size: 12.5px; font-weight: 700; }
 .plan-top .note { min-width: 0; font-size: 11.5px; color: var(--text-2); text-align: right; }
+.plan-proj { margin: 0; padding: 0 12px 6px; font-size: 11px; }
 .plan-chips { display: flex; align-items: center; gap: 6px; padding: 4px 12px 8px; }
 .plan-none { padding: 4px 12px 8px; font-size: 12px; line-height: 1.4; color: var(--text-2); }
 .chips-row { flex: 1; min-width: 0; display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; }
@@ -657,9 +667,10 @@ table.h2h tbody.grp + tbody.grp tr:first-child td { border-top: 1px solid var(--
 table.h2h .nm { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 13.5px; line-height: 17px; }
 table.h2h .pts { flex: none; font-family: var(--mono); font-size: 14px; font-weight: 600; }
 .h2h-cell:not(.right) .pts { text-align: right; }
-table.h2h .xp, table.h2h .lv { display: block; }
-table.h2h .xp { line-height: 17px; }
-table.h2h .lv { line-height: 15px; }
+.h2h-cell .points > :first-child { line-height: 17px; }
+.h2h-cell .points > .sm { line-height: 15px; }
+.h2h-cell.right .points { align-items: flex-start; }
+.h2h-cell:not(.right) .points { align-items: flex-end; }
 table.h2h .el { margin-left: 5px; font-size: 11px; font-weight: 500; color: var(--text-3); }
 table.h2h .el-l, table.h2h .pb-l { margin-left: 0; margin-right: 5px; }
 table.h2h .pb { margin-left: 5px; font-family: var(--mono); font-size: 11px; font-weight: 400; color: var(--text-3); }

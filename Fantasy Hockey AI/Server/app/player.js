@@ -3,7 +3,7 @@
 // so going back finds it as it was). On a phone four tabs -- Overview, Advanced, Game log, Career;
 // on a PC (`wide`) the Overview stays at the left and the other three are tabs beside it.
 // With no league there are no fantasy points, owner or projections; the rest is the same.
-// The model's numbers (xFP/g, ROS, coming nights) are italic and muted, and say what they are.
+// Projections (ROS, coming nights) are slanted, muted and say so; xFP/g is of games played, so upright.
 import { html, useState, useEffect } from './vendor/htm-preact-3.1.1.mjs';
 import { api } from './api.js';
 import { dateOf, shortDay } from './layout.js';
@@ -112,7 +112,7 @@ function Strip({ data }) {
     ['FP', season ? f1(season.fp) : DASH, '', '', 'Fantasy points this season'],
     ['FP/g', season ? f2(season.fp_per_game) : DASH, 'you', '', 'Fantasy points per game this season'],
     goalie ? ['Starts', now ? `${f0(now.start_share)}%` : DASH, '', 'of team games', "Share of his team's games he started"]
-      : ['xFP/g', season ? f2(season.xfp_per_game) : DASH, 'model', 'expected', 'Expected fantasy points per game so far: goals from his own expected goals, assists and PPP from the expected goals his team creates with him on the ice, the rest as it happened. Not a projection'],
+      : ['xFP/g', season ? f2(season.xfp_per_game) : DASH, '', 'expected', 'Expected fantasy points per game so far: goals from his own expected goals, assists and PPP from the expected goals his team creates with him on the ice, the rest as it happened. Not a projection'],
     ['ROS', missing(ros) ? DASH : f0(ros), 'model', 'projected', 'Projected fantasy points for the rest of the season'],
   ];
   return html`<div class="pl-strip">${cells.map(([k, v, cls, sub, title]) => html`<div title=${title}>

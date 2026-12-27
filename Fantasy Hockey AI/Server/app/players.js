@@ -31,7 +31,7 @@ function dayLabel(iso) {
 function columnsOf(columns) {
   return [
     ['fp', 'FP', 'f', 'Fantasy points this season'], ['fp_per_game', 'FP/g', 'f', 'Fantasy points per game this season'],
-    ['ros', 'ROS', 'f', 'Projected fantasy points for the rest of the season'], ['gp', 'GP', '', 'Games played'],
+    ['ros', 'ROS', 'f ros', 'Projected fantasy points for the rest of the season'], ['gp', 'GP', '', 'Games played'],
     ...columns.skater.map(([key, label]) => [key, label, '', '']),
     ...columns.goalie.map(([key, label], i) => [key, label, i ? '' : 'gk', '']),
     ['sv_pct', 'SV%', '', 'Save percentage'],
@@ -185,7 +185,7 @@ export function Players({ league, version, wide }) {
       <tbody>
         <tr class="sub">
           <th scope="col" class="stick">Player</th>
-          ${cols.map(([key, label, cls, title]) => html`<${SortHead} id=${key} label=${label} title=${title} cls=${cls} sort=${sort} onSort=${sortBy}
+          ${cols.map(([key, label, cls, title]) => html`<${SortHead} id=${key} label=${label} title=${title} cls=${cls} proj=${key === 'ros'} sort=${sort} onSort=${sortBy}
             style=${key === 'fp_per_game' ? 'color: var(--text)' : ''} />`)}
         </tr>
         ${shown.map((r) => html`<tr>
@@ -194,7 +194,7 @@ export function Players({ league, version, wide }) {
               <span class="pcol"><${PlayerName} id=${r.player_id} name=${r.name} positions=${r.positions} status=${r.flag} title=${r.player} />
                 ${r.waivers && html`<${Owner} owner=${FREE} waivers />`}</span></div>
           </th>
-          ${cols.map(([key, , cls]) => html`<td class=${cls} style=${key === 'fp_per_game' ? 'font-weight: 600' : ''}>${cellText(r, key, data.columns, perGame)}</td>`)}
+          ${cols.map(([key, , cls]) => html`<td class=${key === 'ros' ? `${cls} proj` : cls} style=${key === 'fp_per_game' ? 'font-weight: 600' : ''}>${cellText(r, key, data.columns, perGame)}</td>`)}
         </tr>`)}
         ${!shown.length && html`<tr><td colspan=${cols.length + 1} class="txt fa-empty"><div>No free agents match these filters.
           <button type="button" class="link-btn you" onClick=${() => setFilter(NO_FILTER)}>Clear filters</button></div></td></tr>`}

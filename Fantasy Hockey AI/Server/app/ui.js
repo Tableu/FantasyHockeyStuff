@@ -127,12 +127,23 @@ export function PageTabs({ label, tabs, value, onPick, href }) {
 }
 
 // A column's header, tapped to sort by it: blue with an arrow on the sorted one. `sort` {key, desc}
-// or null; `id`: this column's key; `title`: what the label stands for.
-export function SortHead({ id, label, sort, onSort, cls = '', style = '', title }) {
+// or null; `id`: this column's key; `title`: what the label stands for; `proj`: the column is projected.
+export function SortHead({ id, label, sort, onSort, cls = '', style = '', title, proj }) {
   const on = !!sort && sort.key === id;
   return html`<th scope="col" class=${cls} style=${style} title=${title || undefined}
     aria-sort=${on ? (sort.desc ? 'descending' : 'ascending') : undefined}>
-    <button type="button" class=${`sort ${on ? 'on' : ''}`} onClick=${() => onSort(id)} aria-label=${`Sort by ${title || label}`}>${label}${on ? (sort.desc ? ' ▾' : ' ▴') : ''}</button></th>`;
+    <button type="button" class=${`sort ${on ? 'on' : ''}`} onClick=${() => onSort(id)} aria-label=${`Sort by ${title || label}`}>${label}${proj && html` <span class="proj word">proj</span>`}${on ? (sort.desc ? ' ▾' : ' ▴') : ''}</button></th>`;
+}
+
+// ---------- points ----------
+
+// What happened is upright; what is projected is slanted, muted and says "proj" (class `proj` for a
+// number that stands alone or in a column whose header says it). Points as they come: the projection
+// alone before his game, then the real ones (`tone` you, opp or dim) with the projection small under
+// them. Chances are a plain % that says of what; expected stats (xG, xFP/g) are of games played, so upright.
+export function Points({ real, proj, tone = '' }) {
+  if (real === '') return html`<span class="points">${proj !== '' && html`<span class="proj">${proj}</span><span class="proj sm">proj</span>`}</span>`;
+  return html`<span class="points"><span class=${tone}>${real}</span>${proj !== '' && html`<span class="proj sm">proj ${proj}</span>`}</span>`;
 }
 
 // ---------- messages ----------

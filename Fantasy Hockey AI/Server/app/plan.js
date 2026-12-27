@@ -308,6 +308,7 @@ export function Plan({ league, version, wide }) {
       ${!shown && data.picks > 0 && html`<button type="button" class="btn use" disabled=${busy}
         onClick=${() => tryEdit({ action: 'clear' })}>Clear picks</button>`}
     </div>`}
+    <p class="plan-proj proj">All points here are projected.</p>
     ${data.no_plans && html`<div class="plan-none">${data.no_plans}</div>`}
     ${error && html`<${Problem}>${error.message}</${Problem}>`}
     ${!data.nights.length ? html`<div class="empty">No nights left to plan this week.</div>` : html`

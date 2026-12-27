@@ -9,7 +9,7 @@
 import { html, useState, useEffect } from './vendor/htm-preact-3.1.1.mjs';
 import { api } from './api.js';
 import { DayPicker, dayName, shortDay } from './layout.js';
-import { store, Photo, PlayerLink, InjuryTag, posLabel, Switch, Toggle, Loading, Problem } from './ui.js';
+import { store, Photo, PlayerLink, InjuryTag, Points, posLabel, Switch, Toggle, Loading, Problem } from './ui.js';
 import { stateLabel } from './games.js';
 
 const STARTED = new Set(['LIVE', 'CRIT', 'OVER', 'OFF', 'FINAL']);
@@ -122,7 +122,7 @@ export function Matchup({ league, version, wide }) {
     const x = byDay[d.date];
     if (!x) return ['', ''];
     if (d.state === 'today') return ['live', 'you'];
-    if (d.state === 'ahead') return [x.you_proj === null || x.you_proj === undefined ? '' : `${f2(x.you_proj)}–${f2(x.opp_proj)}`, 'dim'];
+    if (d.state === 'ahead') return [x.you_proj === null || x.you_proj === undefined ? '' : `${f2(x.you_proj)}–${f2(x.opp_proj)}`, 'proj'];
     return [`${f2(x.you)}–${f2(x.opp)}`, ''];
   };
   const bar = html`<div class="mu-bar">
@@ -147,7 +147,7 @@ export function Matchup({ league, version, wide }) {
       ${pwin !== null && html`<div class="ws-win">
         <div class="ws-bar" role="img" aria-label=${`Chance to win ${pwin}%`}><span style=${`width: ${pwin}%`}></span><span></span></div>
         <div class="ws-foot"><span>P(win) <b class="mono you">${pwin}%</b></span>
-          <span class="dim">lead ${sg(lead)}${live ? ` · margin ${sg(live.margin)}` : margin !== null ? ` · proj margin ${sg(margin)}` : ''}</span></div>
+          <span class="dim">lead ${sg(lead)}${live || margin !== null ? html` · <span class="proj">proj margin ${sg(live ? live.margin : margin)}</span>` : ''}</span></div>
       </div>`}
       ${pwin === null && html`<div class="ws-foot"><span class="dim">lead ${sg(lead)}</span><span class="dim">No P(win) yet: refresh for this week's plan.</span></div>`}
     </section>`;
@@ -161,18 +161,18 @@ export function Matchup({ league, version, wide }) {
       <div class="tonight">
         ${[['You', you, 'you'], ['Opponent', opp, 'opp']].map(([label, s, cls]) => html`<div>
           <span class="k">${label} · live / proj</span>
-          <span class="v mono"><span class=${cls}>${f2(s.live)}</span><span class="dim"> / ${f2(s.tonight_proj)}</span></span>
+          <span class="v mono"><span class=${cls}>${f2(s.live)}</span><span class="dim"> / </span><span class="proj">${f2(s.tonight_proj)}</span></span>
           ${counts(s) && html`<span class="c">${counts(s)}</span>`}
         </div>`)}
       </div>`}
 
-    <div class="sec"><h2>Week by day</h2><span class="note">final · <span style="color: var(--text)">live</span> · projected</span></div>
+    <div class="sec"><h2>Week by day</h2><span class="note">final · <span style="color: var(--text)">live</span> · <span class="proj">projected</span></span></div>
     <table class="list fixed byday">
       <thead><tr><th scope="col">Day</th><th scope="col" class="n you">You</th><th scope="col" class="n opp">Opp</th>
         <th scope="col" class="n" style="width: 58px">+/−</th><th scope="col" class="n" style="width: 74px">Running</th></tr></thead>
       <tbody>${data.days.map((d) => {
         const live = d.state === 'live', proj = d.state === 'proj';
-        const cell = (v, p) => (proj ? (p === null || p === undefined ? '—' : f2(p)) : live && p !== null && p !== undefined ? `${f2(v)} (${f2(p)})` : f2(v));
+        const cell = (v, p) => (proj ? (p === null || p === undefined ? '—' : f2(p)) : live && p !== null && p !== undefined ? html`${f2(v)} <span class="proj">(${f2(p)})</span>` : f2(v));
         const diff = proj ? null : d.you - d.opp;
         return html`<tr class=${live ? 'live-row' : proj ? 'proj-row' : ''}>
           <td>${dayLabel(d.day)}${live ? html` <span class="meta">live</span>` : proj ? html` <span class="meta">proj</span>` : ''}</td>
@@ -202,15 +202,15 @@ export function Matchup({ league, version, wide }) {
 
 // One side's player in a head-to-head row: his portrait, name, eligible positions and P% (none on the bench; IR), his game or
 // team -- on a day, the stat tags from his box line beside it --, and on the right his
-// points: the week's, or that day's expected over what he scored.
+// points: the week's, or that day's, the projection until his game starts and then what he scored over it.
 function playerCell(p, date, side, columns, past) {
   if (!p) return null;
-  const base = { id: p.player_id, name: p.name, photo: p.photo, elig: posLabel(p.positions), status: p.status, prob: '', probCls: '', info: '', top: '', bot: '', dim: false, tags: [] };
+  const base = { id: p.player_id, name: p.name, photo: p.photo, elig: posLabel(p.positions), status: p.status, prob: '', probCls: '', info: '', real: '', proj: '', tone: side, dim: false, tags: [] };
   if (!date) {
     // Days with a lineup set (a day ahead has none: slot null).
     const counted = Object.values(p.days).filter((e) => e.counts && e.slot !== null);
     const pts = counted.reduce((t, e) => t + (e.points || 0), 0);
-    return { ...base, dim: !counted.length, info: p.team || '', top: f2(pts),
+    return { ...base, dim: !counted.length, info: p.team || '', real: f2(pts), tone: counted.length ? side : 'dim',
       tags: weekTags(counted.map((e) => e.line).filter(Boolean), p.goalie, p.goalie ? goalieColumns(columns) : columns.skater) };
   }
   const e = p.days[date];
@@ -221,13 +221,13 @@ function playerCell(p, date, side, columns, past) {
   const out = { ...base, status: past ? null : e.slot === 'IR' ? 'IR' : p.status, dim: bench };
   if (!game) return { ...out, info: 'No game', dim: true };
   if (STARTED.has(game.state)) {
-    return { ...out, prob: bench ? '' : '✓', info: gameLine(game), top: e.xpts === null ? '' : f2(e.xpts),
+    return { ...out, prob: bench ? '' : '✓', info: gameLine(game), proj: e.xpts === null ? '' : f2(e.xpts),
       tags: boxTags(e.line, p.goalie, p.goalie ? goalieColumns(columns) : columns.skater),
-      bot: e.points === null || e.points === undefined ? '' : f2(e.points), botCls: bench ? 'dim' : side };
+      real: e.points === null || e.points === undefined ? '' : f2(e.points), tone: bench ? 'dim' : side };
   }
   const pp = e.p_plays === null || e.p_plays === undefined ? null : Math.round(e.p_plays * 100);
   return { ...out, prob: bench || pp === null ? '' : `${pp}%`, probCls: pp !== null && pp < 90 && !bench ? 'warn' : '',
-    info: gameLine(game), top: bench || e.xpts === null ? '' : f2(e.xpts) };
+    info: gameLine(game), proj: bench || e.xpts === null ? '' : f2(e.xpts) };
 }
 
 // The Players view, each side's players paired row by row. The week: by their first position,
@@ -258,6 +258,8 @@ function HeadToHead({ h2h, day }) {
     if (!e.counts) return t;
     return t + ((entry.state === 'ahead' ? e.xpts : e.points) || 0);
   }, 0);
+  const sum = (side, tone) => (entry && entry.state === 'ahead' ? html`<${Points} real="" proj=${f2(total(side))} />`
+    : html`<${Points} real=${f2(total(side))} proj="" tone=${tone} />`);
   const pair = (ys, os) => Array.from({ length: Math.max(ys.length, os.length) }, (_, i) => [playerCell(ys[i], date, 'you', h2h.columns, past), playerCell(os[i], date, 'opp', h2h.columns, past)]);
   const rank = (p) => POSITIONS.indexOf(p.positions.split('/')[0]);
   // Plays that day: a game, and a slot that counts (a day ahead: anything but IR).
@@ -275,12 +277,12 @@ function HeadToHead({ h2h, day }) {
   const head = !date ? 'Week' : entry.state === 'today' ? 'Tonight' : shortDay(date);
   const cell = (c, right) => {
     if (!c) return html`<td></td>`;
-    const pts = html`<span class="pts"><span class="xp">${c.top}</span><span class=${`lv ${c.botCls || ''}`}>${c.bot}</span></span>`;
+    const pts = html`<span class="pts"><${Points} real=${c.real} proj=${c.proj} tone=${c.tone} /></span>`;
     // Portrait, name with his positions and P% under it, and points on one line; under
     // them all the tags: the game (or team, or No game) first, then his box line's stats.
     const sub = right
-      ? html`${c.prob && html`<span class=${`pb pb-l ${c.probCls}`}>${c.prob}</span>`}<${InjuryTag} status=${c.status} /> <span class="el el-l">${c.elig}</span>`
-      : html`<span class="el">${c.elig}</span> <${InjuryTag} status=${c.status} />${c.prob && html`<span class=${`pb ${c.probCls}`}>${c.prob}</span>`}`;
+      ? html`${c.prob && html`<span class=${`pb pb-l ${c.probCls}`} title="Chance he plays">${c.prob}</span>`}<${InjuryTag} status=${c.status} /> <span class="el el-l">${c.elig}</span>`
+      : html`<span class="el">${c.elig}</span> <${InjuryTag} status=${c.status} />${c.prob && html`<span class=${`pb ${c.probCls}`} title="Chance he plays">${c.prob}</span>`}`;
     const who = html`<span class="who"><${PlayerLink} id=${c.id} cls=${`nm ${c.dim ? 'dim' : ''}`}>${c.name}</${PlayerLink}>
       <span class="sub">${sub}</span></span>`;
     const face = html`<${Photo} src=${c.photo} name=${c.name} size=${36} />`;
@@ -292,9 +294,9 @@ function HeadToHead({ h2h, day }) {
   };
   const foot = !date
     ? `Each player's points and stats this week, from the days he was in the lineup; days on the bench don't count. Players line up by position, best week first.`
-    : entry.state === 'today' ? `Expected points tonight, and in colour under them, the points so far. Totals add the points so far; players on the bench don't count.`
-      : entry.state === 'final' ? `${dayName(entry, h2h.days)}: expected points, and in colour under them, the points each player scored, in the slots the platform kept. Players on the bench don't count.`
-        : `${dayName(entry, h2h.days)}: expected points for each player with a game; no lineup is set yet. Totals are the projection of your roster as it stands, its best lineup that night, before any of the plan's moves.`;
+    : entry.state === 'today' ? `Each player's projection until his game starts, then his points so far with the projection under them. Totals add the points so far; players on the bench don't count.`
+      : entry.state === 'final' ? `${dayName(entry, h2h.days)}: the points each player scored, his projection under them, in the slots the platform kept. Players on the bench don't count.`
+        : `${dayName(entry, h2h.days)}: projected points for each player with a game; no lineup is set yet. Totals are the projection of your roster as it stands, its best lineup that night, before any of the plan's moves.`;
   const note = date && entry.state === 'ahead' ? '' : " Totals are the platform's own points.";
   return html`<table class="h2h">
       <thead><tr>
@@ -308,9 +310,9 @@ function HeadToHead({ h2h, day }) {
         ${(!g.bench || benchOpen) && g.rows.map(([y, o]) => html`<tr>
         ${cell(y, false)}<td class="pos-col">${g.pos}</td>${cell(o, true)}</tr>`)}</tbody>`)}
       <tbody><tr class="total">
-        <td><div class="hd"><span>Total</span><span class="pts you">${f2(total('me'))}</span></div></td>
+        <td><div class="hd"><span>Total</span><span class="pts">${sum('me', 'you')}</span></div></td>
         <td class="pos-col"></td>
-        <td><div class="hd"><span class="pts opp">${f2(total('opp'))}</span><span>Total</span></div></td>
+        <td><div class="hd"><span class="pts">${sum('opp', 'opp')}</span><span>Total</span></div></td>
       </tr></tbody>
     </table>
     <p class="foot">${foot}${note}</p>`;
