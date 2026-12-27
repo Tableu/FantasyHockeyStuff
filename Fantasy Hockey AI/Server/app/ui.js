@@ -3,6 +3,7 @@
 // stat and day boxes. One of each, here: a screen says what to show, this file how it looks and what
 // a tap opens. tests/test_ui_parts.py fails when a screen draws its own.
 import { html, useState, useEffect } from './vendor/htm-preact-3.1.1.mjs';
+import { dateOf, shortDay } from './layout.js';
 
 export const store = {
   get(key) { try { return localStorage.getItem(key); } catch (_) { return null; } },
@@ -64,6 +65,33 @@ export function PlayerName({ id, name, positions, status, title }) {
     ${positions && html`<span class="pn-pos">${posLabel(positions)}</span>`}<${InjuryTag} status=${status} /></span>`;
 }
 
+// Names as a list shows them, {id: name}: `style` last (a line's cards), short (J. Hughes, a phone's
+// tables) or full (a PC's); two who would read the same get the next longer one. `people` [[id, full name]].
+export function displayNames(people, style) {
+  const forms = { last: (n) => n.split(' ').slice(1).join(' ') || n, short: (n) => (n.includes(' ') && n[1] !== '.' ? `${n[0]}. ${n.slice(n.indexOf(' ') + 1)}` : n), full: (n) => n };
+  const order = ['last', 'short', 'full'];
+  const shown = {};
+  let left = people;
+  for (const form of order.slice(order.indexOf(style))) {
+    const count = {};
+    for (const [, name] of left) count[forms[form](name)] = (count[forms[form](name)] || 0) + 1;
+    const again = [];
+    for (const [id, name] of left) {
+      if (form === 'full' || count[forms[form](name)] === 1) shown[id] = forms[form](name); else again.push([id, name]);
+    }
+    left = again;
+  }
+  return shown;
+}
+
+// A player in a line, pair or power play: name and tag, then the number the screen is about and his
+// owner (neither without a league).
+export function PlayerCard({ id, name, title, status, value, owner, waivers }) {
+  return html`<div class="pcard"><${PlayerName} id=${id} name=${name} status=${status} title=${title} />
+    ${value !== undefined && html`<span class="pcard-v">${value}</span>`}
+    ${owner && html`<${Owner} owner=${owner} waivers=${waivers} />`}</div>`;
+}
+
 // Who holds him in the league: FA, Waivers, Yours, or the fantasy team's name -- orange for this
 // week's opponent. `owner` as the player page's answer has it ({team, mine, opponent}; team null: free).
 export function Owner({ owner, waivers }) {
@@ -91,6 +119,16 @@ export const TEAMS = {
   WPG: ['Winnipeg Jets', '#0B2A5B'], WSH: ['Washington Capitals', '#A6192E'],
 };
 
+const NICKNAME = / (Maple Leafs|Blue Jackets|Golden Knights|Red Wings|\S+)$/;
+export const teamPlace = (abbr) => (TEAMS[abbr] ? TEAMS[abbr][0].replace(NICKNAME, '') : abbr);     // "Detroit"
+
+// A team's name or logo as a link to its page; the bare thing for one that has none (a team of old).
+// Not inside a game's card, where the whole card opens the game.
+export function TeamLink({ abbr, children }) {
+  if (!TEAMS[abbr]) return html`<span>${children || abbr}</span>`;
+  return html`<a class="tlink" href=${`#/team/${abbr}`} title=${TEAMS[abbr][0]}>${children || abbr}</a>`;
+}
+
 // A team's logo: the NHL's own, its dark-background version (assets.nhle.com, as the score feed
 // links them; the service worker keeps them for offline). The abbreviation in a circle if it
 // cannot load.
@@ -107,10 +145,10 @@ export function Logo({ abbr, big }) {
 
 // ---------- controls ----------
 
-// A choice of a few views of the same thing: `options` [[value, label]].
+// A choice of a few views of the same thing: `options` [[value, label, its name when the label is an icon]].
 export function Switch({ label, options, value, onPick, disabled }) {
-  return html`<div class="seg" role="group" aria-label=${label}>${options.map(([v, text]) => html`
-    <button type="button" aria-pressed=${v === value} disabled=${disabled} onClick=${() => onPick(v)}>${text}</button>`)}</div>`;
+  return html`<div class="seg" role="group" aria-label=${label}>${options.map(([v, text, name]) => html`
+    <button type="button" aria-pressed=${v === value} disabled=${disabled} aria-label=${name} title=${name} onClick=${() => onPick(v)}>${text}</button>`)}</div>`;
 }
 
 // One thing on or off (Per game).
@@ -167,6 +205,18 @@ export function PageHead({ wide, onBack, from, color, badge, title, status, line
   </header>`;
 }
 
+// The page's first numbers in a row: `cells` [label, value, class, under it, title].
+export function Strip({ cells }) {
+  return html`<div class="pl-strip">${cells.map(([k, v, cls, sub, title]) => html`<div title=${title}>
+    <span class="k">${k}</span><span class=${`v ${cls}`}>${v}</span><span class="s">${sub}</span></div>`)}</div>`;
+}
+
+// The season at a glance, five across: `cells` [label, value, rate or rank, its class, title].
+export function StatGrid({ cells }) {
+  return html`<div class="pl-stats">${cells.map(([k, v, rate, cls = '', title]) => html`<div title=${title}>
+    <span class="v">${v}</span><span class=${`r ${cls}`}>${rate}</span><span class="k">${k}</span></div>`)}</div>`;
+}
+
 // Lucide's snowflake and flame: a luck stat running cold or hot.
 const COLD = 'm10 20-1.25-2.5L6 18M10 4 8.75 6.5 6 6M14 20l1.25-2.5L18 18M14 4l1.25 2.5L18 6M17 21l-3-6h-4M17 3l-3 6 1.5 3M2 12h6.5L10 9M20 10l-1.5 2 1.5 2M22 12h-6.5L14 15M4 10l1.5 2L4 14M7 21l3-6-1.5-3M7 3l3 6h4';
 const HOT = 'M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z';
@@ -179,11 +229,35 @@ export function StatBox({ label, value, rank, tone = '', title }) {
     <span class="v">${value}</span><span class="p">${rank}</span></div>`;
 }
 
-// A day of a week strip: `day` its name, `night` the game {opp, value, sub, cls, title} or null.
-export function DayBox({ day, today, night }) {
-  return html`<div class=${`pl-day ${night ? night.cls : ''} ${today ? 'today' : ''}`} title=${night ? night.title : undefined}>
-    <span class="d">${day}</span>
+// A day of a week strip or a calendar: `day` its name, `night` the game {opp, value, sub, cls, title}
+// or null; with `href` the day opens it.
+export function DayBox({ day, today, night, href }) {
+  const cls = `pl-day ${night ? night.cls : ''} ${today ? 'today' : ''}`;
+  const inside = html`<span class="d">${day}</span>
     <span class="o">${night ? night.opp : ''}</span>
     <span class="v">${night ? night.value : ''}</span>
-    <span class="s">${(night && night.sub) || ''}</span></div>`;
+    <span class="s">${(night && night.sub) || ''}</span>`;
+  return href ? html`<a class=${cls} href=${href} title=${night.title} aria-label=${night.title}>${inside}</a>`
+    : html`<div class=${cls} title=${night ? night.title : undefined}>${inside}</div>`;
+}
+
+const isoDay = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+export const monthDay = (iso) => dateOf(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+
+// This fantasy week and next: `weeks` [{from, to, games: [{date, ...}]}], each game drawn by
+// `night(game)` -> DayBox's `night`, opened by `href(game)`.
+export function WeekStrip({ weeks, today, night, href = () => null }) {
+  const [which, setWhich] = useState(0);
+  const week = weeks[which];
+  const byDate = Object.fromEntries(week.games.map((g) => [g.date, g]));
+  const days = Array.from({ length: 7 }, (_, i) => {
+    const d = dateOf(week.from);
+    d.setDate(d.getDate() + i);
+    return isoDay(d);
+  });
+  return html`
+    <div class="pl-weekbar"><h3>${monthDay(week.from)} – ${monthDay(week.to)}</h3>
+      <${Switch} label="Week" options=${[[0, 'This week'], [1, 'Next week']]} value=${which} onPick=${setWhich} /></div>
+    <div class="pl-week">${days.map((date) => { const g = byDate[date]; return html`<${DayBox} day=${`${shortDay(date)} ${Number(date.slice(8))}`}
+      today=${date === today} night=${g ? night(g) : null} href=${g ? href(g) : null} />`; })}</div>`;
 }

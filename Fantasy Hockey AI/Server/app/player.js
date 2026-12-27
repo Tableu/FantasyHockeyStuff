@@ -6,8 +6,8 @@
 // Projections (ROS, coming nights) are slanted, muted and say so; xFP/g is of games played, so upright.
 import { html, useState, useEffect } from './vendor/htm-preact-3.1.1.mjs';
 import { api } from './api.js';
-import { dateOf, shortDay } from './layout.js';
-import { store, TEAMS, Photo, posLabel, Switch, Toggle, PageTabs, PageHead, StatBox, DayBox, Loading, Problem } from './ui.js';
+import { useEscape } from './layout.js';
+import { store, TEAMS, TeamLink, Photo, posLabel, Switch, Toggle, PageTabs, PageHead, Strip, StatGrid, StatBox, WeekStrip, monthDay, Loading, Problem } from './ui.js';
 
 // ---------- numbers ----------
 
@@ -29,7 +29,6 @@ const minutes = (m) => mmss(missing(m) ? m : m * 60);
 const savePct = (share) => (missing(share) ? DASH : share.toFixed(3).replace(/^0/, ''));
 const percentSave = (p) => savePct(missing(p) ? p : p / 100);
 const ordinal = (n) => n + (n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th');
-const monthDay = (iso) => dateOf(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 const clockTime = (iso) => new Date(iso).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
 
 // A table as it travels, {columns, rows}, as a row object each.
@@ -103,7 +102,7 @@ const PEER = { F: 'forward', D: 'defenseman', G: 'goalie' };
 
 // ---------- the Overview ----------
 
-function Strip({ data }) {
+function Points({ data }) {
   const { season, fantasy, goalie, advanced } = data;
   if (!data.scoring) return null;                  // no league: nothing to price him with
   const now = advanced.percentiles && rowsOf(advanced.seasons).find((r) => r.season === data.season_name);
@@ -115,8 +114,7 @@ function Strip({ data }) {
       : ['xFP/g', season ? f2(season.xfp_per_game) : DASH, '', 'expected', 'Expected fantasy points per game so far: goals from his own expected goals, assists and PPP from the expected goals his team creates with him on the ice, the rest as it happened. Not a projection'],
     ['ROS', missing(ros) ? DASH : f0(ros), 'model', 'projected', 'Projected fantasy points for the rest of the season'],
   ];
-  return html`<div class="pl-strip">${cells.map(([k, v, cls, sub, title]) => html`<div title=${title}>
-    <span class="k">${k}</span><span class=${`v ${cls}`}>${v}</span><span class="s">${sub}</span></div>`)}</div>`;
+  return html`<${Strip} cells=${cells} />`;
 }
 
 function SeasonBlock({ data }) {
@@ -140,8 +138,7 @@ function SeasonBlock({ data }) {
       ...scored.filter(([key]) => key === 'pim').map(stat)];
   }
   cells.push(...unstored(data.scoring).map(([, label]) => [label, DASH, '']));
-  return html`<div class="pl-stats">${cells.map(([k, v, rate]) => html`<div>
-    <span class="v">${v}</span><span class="r">${rate}</span><span class="k">${k}</span></div>`)}</div>`;
+  return html`<${StatGrid} cells=${cells} />`;
 }
 
 // One night of the week strip: {opp, value, sub, cls, title}; `live`: tonight's line, while his
@@ -168,27 +165,14 @@ function nightOf(game, data, live, results) {
 }
 
 function Week({ data, live }) {
-  const [which, setWhich] = useState(0);
-  const week = data.weeks[which];
   const results = Object.fromEntries(rowsOf(data.log[data.season_name]).map((r) => [r.date, `${r.result} ${r.score}`]));
-  const byDate = Object.fromEntries(week.games.map((g) => [g.date, g]));
-  const days = Array.from({ length: 7 }, (_, i) => {
-    const d = dateOf(week.from);
-    d.setDate(d.getDate() + i);
-    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-  });
-  return html`
-    <div class="pl-weekbar"><h3>${monthDay(week.from)} – ${monthDay(week.to)}</h3>
-      <${Switch} label="Week" options=${[[0, 'This week'], [1, 'Next week']]} value=${which} onPick=${setWhich} /></div>
-    <div class="pl-week">${days.map((date) => {
-      const night = byDate[date] ? nightOf(byDate[date], data, live && live.date === date ? live : null, results) : null;
-      return html`<${DayBox} day=${`${shortDay(date)} ${Number(date.slice(8))}`} today=${date === data.today} night=${night} />`;
-    })}</div>`;
+  return html`<${WeekStrip} weeks=${data.weeks} today=${data.today}
+    night=${(g) => nightOf(g, data, live && live.date === g.date ? live : null, results)} />`;
 }
 
 function Overview({ data, live }) {
   return html`<div class="pl-overview">
-    <${Strip} data=${data} />
+    <${Points} data=${data} />
     <h3 class="sh-sec">${data.season_name} season${data.scoring && html`<span>your league's scoring</span>`}</h3>
     <${SeasonBlock} data=${data} />
     <${Week} data=${data} live=${live} />
@@ -280,7 +264,7 @@ function GameLog({ data }) {
       <thead><tr><th scope="col" class="stick">Game</th>${cols.map(([label, title]) => html`<th scope="col" title=${title}>${label}</th>`)}</tr></thead>
       <tbody>${rows.map((r, i) => html`
         ${i > 0 && rows[i - 1].team !== r.team && html`<tr class="moved"><td colspan=${cols.length + 1}><span>${r.team} → ${rows[i - 1].team}</span></td></tr>`}
-        <tr><th scope="row" class="stick"><span class="o">${r.home ? '' : '@'}${r.opp}</span><span class="d">${monthDay(r.date)}${r.started === false ? ' · relief' : ''}</span></th>
+        <tr><th scope="row" class="stick"><span class="o">${r.home ? '' : '@'}<${TeamLink} abbr=${r.opp} /></span><span class="d">${monthDay(r.date)}${r.started === false ? ' · relief' : ''}</span></th>
           ${cols.map(([, , cell, cls]) => html`<td class=${cls ? cls(r) : ''}>${cell(r)}</td>`)}</tr>`)}</tbody>
     </table></div>` : html`<p class="pl-none">No games in ${season}.</p>`}
   </section>`;
@@ -360,7 +344,7 @@ function Head({ data, onBack, wide, from }) {
   const status = p && ('status' in p ? p.status : word && word.status !== 'ACTIVE' && word.status);
   return html`<${PageHead} wide=${wide} onBack=${onBack} from=${from} color=${color} title=${p && p.name} status=${status}
     badge=${p && html`<${Photo} src=${p.photo} name=${p.name} size=${wide ? 76 : 64} />`}
-    line=${p && `${posLabel(word && word.positions) || posLabel(p.position)} · ${team}`} small=${bio}
+    line=${p && html`${posLabel(word && word.positions) || posLabel(p.position)} · <${TeamLink} abbr=${p.team}>${team}</${TeamLink}>`} small=${bio}
     side=${owner && ['Owner', owner.team || (word.waivers ? 'On waivers' : 'Free agent')]} />`;
 }
 
@@ -395,14 +379,16 @@ function useTonight(data, league) {
 }
 
 // `from`: the screen under it, for the back button; `nav`: the app's bottom tabs on a phone.
-export function PlayerPage({ league, id, version, wide, from, onBack, nav }) {
+// `covered`: another page is over it; `onName`: told his name once it is known.
+export function PlayerPage({ league, id, version, wide, from, onBack, nav, covered, onName }) {
+  useEscape(true, onBack);
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
   const [tab, setTab] = useState('overview');
   useEffect(() => {
     let gone = false;
     setError(null);
-    api.player(league, id).then((got) => { if (!gone) setData(got); })
+    api.player(league, id).then((got) => { if (!gone) { setData(got); onName(got.player.name); } })
       .catch((e) => { if (!gone) { setData(null); setError(e); } });
     return () => { gone = true; };
   }, [league, id, version]);
@@ -415,7 +401,7 @@ export function PlayerPage({ league, id, version, wide, from, onBack, nav }) {
       : shown === 'log' ? html`<${GameLog} data=${data} />` : html`<${Career} data=${data} />`);
   const body = error ? html`<${Problem}>${error.status === 404 ? 'No such player.' : error.message}</${Problem}>`
     : !data ? html`<${Loading} />` : null;
-  return html`<div class=${`pl-page ${wide ? 'wide' : ''}`} role="dialog" aria-label=${data ? data.player.name : 'Player'}>
+  return html`<div class=${`pl-page ${wide ? 'wide' : ''}`} role="dialog" inert=${covered} aria-label=${data ? data.player.name : 'Player'}>
     <${Head} data=${data} onBack=${onBack} wide=${wide} from=${from} />
     ${wide ? body || html`<div class="pl-cols">
         <div class="pl-left"><${Overview} data=${data} live=${live} /></div>

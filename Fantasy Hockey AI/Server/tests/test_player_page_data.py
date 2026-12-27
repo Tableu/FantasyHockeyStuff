@@ -136,4 +136,5 @@ def test_nightly_builds_them_before_the_copy_back():
     import scheduled
     names = [command[0] for _, command in scheduled.steps("nightly", dt.date(2026, 12, 26), "db,1433")]
     assert names.index("build_season_history.py") < names.index("build_advanced_seasons.py")
-    assert names[-3:] == ["build_advanced_seasons.py", "build_player_advanced.py", "sync_back.py"]
+    assert names[-5:] == ["build_advanced_seasons.py", "build_player_advanced.py", "build_power_play_chances.py",
+                          "build_team_totals.py", "sync_back.py"]

@@ -376,18 +376,23 @@ def expected_points(row: dict, weights: dict):
     return None if fp is None else round(fp / row["gp"], 2)
 
 
+def holders(plan: dict) -> list:
+    """[({team, mine, opponent}, its players' rows)] of a plan: you, this week's opponent, the free
+    agents (team None), every other team. A plan saved before 2026-12-25 lacks the last."""
+    return [({"team": plan.get("team"), "mine": True, "opponent": False}, plan.get("roster", [])),
+            ({"team": plan.get("opponent"), "mine": False, "opponent": True}, plan.get("opponent_roster", [])),
+            ({"team": None, "mine": False, "opponent": False}, plan.get("free_agents", []))] + [
+        ({"team": t["team"], "mine": False, "opponent": t["team"] == plan.get("opponent")}, t["players"])
+        for t in plan.get("other_rosters", [])]
+
+
 def fantasy(plan: dict | None, player_id: int, goalie: bool) -> dict | None:
     """The newest plan's word on him: who holds him, his positions and status there, his rate and
     rest of season, and what his coming nights are projected on. None before the league has a plan;
     `owner` None for a player it does not know (not in the league's pool)."""
     if plan is None:
         return None
-    where = [({"team": plan.get("team"), "mine": True, "opponent": False}, plan.get("roster", [])),
-             ({"team": plan.get("opponent"), "mine": False, "opponent": True}, plan.get("opponent_roster", [])),
-             ({"team": None, "mine": False, "opponent": False}, plan.get("free_agents", []))]
-    where += [({"team": t["team"], "mine": False, "opponent": t["team"] == plan.get("opponent")}, t["players"])
-              for t in plan.get("other_rosters", [])]
-    owner, row = next(((o, r) for o, rows in where for r in rows if r["player_id"] == player_id), (None, None))
+    owner, row = next(((o, r) for o, rows in holders(plan) for r in rows if r["player_id"] == player_id), (None, None))
     out = {"owner": owner, "plan_day": plan.get("game_date"), "generated_at": plan.get("generated_at")}
     if row is None:
         return out

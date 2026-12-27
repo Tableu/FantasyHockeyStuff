@@ -47,6 +47,9 @@ league the caller's cookie doesn't link -- with {"add": true} when it links none
                                career, and in a league his owner, points and projections (playercard.py);
                                id = the database's or the NHL's;
                                works without a league. 404 for no such player, 503 with the database down
+    GET  /team/{abbreviation}  one team's page (DET): its season and last ten against the other teams, lines,
+                               players, games, and in a league the points it gives up and its players'
+                               owners (teamcard.py); works without a league. 404, 503 as the player's
     GET  /choices              what you chose in the app (choices.py): {league,
                                choices: {days: {date: {moves}}, together}}
     PUT  /choices {choices}    replaces them; returns {league, choices}. Nothing is re-planned
@@ -127,6 +130,7 @@ import platforms  # noqa: E402
 import platforms.espn  # noqa: E402,F401
 import platforms.fleaflicker  # noqa: E402,F401
 import playercard  # noqa: E402
+import teamcard  # noqa: E402
 import players as players_module  # noqa: E402
 import scheduled  # noqa: E402
 import simlayer  # noqa: E402
@@ -666,6 +670,7 @@ def make_app(worker: Worker) -> FastAPI:
     matchups = matchup_module.Matchups(
         today=lambda: worker.today() if worker.args.date else matchup_module.platform_today(worker.now()))
     cards = playercard.Cards()
+    team_pages = teamcard.Teams(cards)
     plans_read = {}             # plan path -> (mtime, plan): the week's plans, read once each
 
     def read_plan(path):
@@ -762,6 +767,23 @@ def make_app(worker: Worker) -> FastAPI:
                 **cards.view(facts, today, configs[chosen.name].week_starts_on if chosen else "MON",
                              scoresets[chosen.name] if chosen else None, plan,
                              lambda nhl_id, team: live_games.headshot(nhl_id, team, today))}
+
+    @app.get("/team/{abbreviation}")
+    def get_team(abbreviation: str, league: str | None = None):
+        """One team's page (teamcard.py), in the caller's league or, with none, without fantasy."""
+        chosen = worker.league_or_none(league)
+        today = worker.today()
+        try:
+            facts = team_pages.facts(abbreviation, today)
+        except playercard.DatabaseDown as error:
+            print(f"/team/{abbreviation}: {error}", file=sys.stderr)
+            raise HTTPException(503, "team stats are unavailable right now")
+        if facts is None:
+            raise HTTPException(404, f"no team {abbreviation}")
+        path = worker.newest_plan(chosen) if chosen else None
+        return {"league": chosen.name if chosen else None,
+                **team_pages.view(facts, today, configs[chosen.name].week_starts_on if chosen else "MON",
+                                  scoresets[chosen.name] if chosen else None, read_plan(path) if path else None)}
 
     @app.get("/choices")
     def get_choices(league: str | None = None):

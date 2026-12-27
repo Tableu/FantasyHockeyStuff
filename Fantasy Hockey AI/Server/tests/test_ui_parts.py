@@ -12,6 +12,7 @@ SCREENS = sorted(p for p in APP.glob("*.js") if p.name not in ("ui.js", "sw.js")
 OWN_COPIES = {
     r"href=\$?\{?[`\"']#/player/": "PlayerLink or PlayerName",
     r"class=[^>]*\b(plink|pn-name)\b": "PlayerLink or PlayerName",
+    r"href=\$?\{?[`\"']#/team/|class=\"tlink": "TeamLink",
     r"class=[^>]*\bhurt\b|'Day to day'|\bDTD:": "InjuryTag",
     r"class=\"owner\b": "Owner",
     r"assets\.nhle\.com/logos|class=[^>]*\blogo-img\b": "Logo",
@@ -20,7 +21,7 @@ OWN_COPIES = {
     r"class=\"pl-tabs\"": "PageTabs",
     r"aria-sort=": "SortHead",
     r"class=\"pl-(head|box|day)\b|class=\$\{`pl-(box|day)": "PageHead, StatBox or DayBox",
-    r"class=[^>]*\bpoints\b": "Points",
+    r"class=\"[^\"]*\bpoints\b": "Points",
     r"Loading…": "Loading",
     r"^const store = ": "store",
 }
@@ -48,3 +49,16 @@ def test_imports_name_what_the_module_exports():
         for names, module in re.findall(r"^import \{([^}]*)\} from '\./(\w+\.js)'", p.read_text(encoding="utf-8"), re.M):
             wanted = {n.split(" as ")[0].strip() for n in names.split(",") if n.strip()}
             assert wanted <= exports[module], f"{p.name} imports {wanted - exports[module]} from {module}"
+
+
+def test_shared_names_are_imported_where_used():
+    """A shared name used without its import only fails once that screen draws, in the browser."""
+    text = {p.name: p.read_text(encoding="utf-8") for p in APP.glob("*.js") if p.name != "sw.js"}
+    shared = {n for name in ("ui.js", "layout.js", "vendor") if name in text
+              for n in re.findall(r"^export (?:async )?(?:function|const) (\w+)", text[name], re.M)} | {"useState", "useEffect", "useRef", "useCallback"}
+    for name, body in text.items():
+        code = re.sub(r"(?m)^\s*//.*$|(?<=\s)// .*$", "", body)
+        known = {n.split(" as ")[-1].strip() for names in re.findall(r"^import \{([^}]*)\}", code, re.M) for n in names.split(",")}
+        known |= set(re.findall(r"(?:function|const|let) (\w+)", code)) | {n.strip() for group in re.findall(r"(?:const|let) \{([^}=]*)\}", code) for n in group.split(",")}
+        used = {n for n in shared if re.search(rf"\b{n}\(|<\$\{{{n}\}}|\$\{{{n}\b", code)}
+        assert used <= known, f"{name} uses {sorted(used - known)} without importing it"

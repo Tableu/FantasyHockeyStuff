@@ -1,0 +1,369 @@
+"""One team's page (plan team-page, step 2): GET /team/{abbreviation} -- its season against the other
+teams, its lines, players and games, and in a league what opponents score against it and who holds
+its players.
+
+    Teams(cards)                     the server's one, on the player page's Cards (its database
+                                     connection, its files read once, its injury status)
+      .facts(abbreviation, today)    what is the same in every league, kept KEEP_S; None: no such team
+      .view(facts, ...)              the page's answer: `facts` priced in a league's scoring, with the
+                                     newest plan's owners
+
+From the nightly's files (ModelFeatures/build_team_totals.py): every team game's sums (team_totals_*:
+the game logs, the fantasy points a team allows) and the ranked stats (team_advanced), the NHL's
+standings (team_standings), goalies' games (goalie_starts_*). From the database: who is on the team,
+their box scores, the last game's lines, the schedule. All of it is of last night at the latest.
+
+A team is its abbreviation, not an id: Utah has two (2024-25's name and today's).
+"""
+
+import datetime as dt
+import threading
+import time
+
+import pandas as pd
+import pyodbc
+
+import corelayer  # noqa: F401 -- Core/ on sys.path
+import paths
+import roster
+from playercard import KEEP_S, DatabaseDown, holders, plain, points, season_name, season_start, table
+
+LAST_GAMES = 10
+LIGHT_NIGHT = 7                 # this many games or fewer: under half the teams play
+SKATER_SUMS = ["goals", "assists", "plus_minus", "ppg", "ppp", "shg", "shp", "shots", "hits", "blocks", "pim", "fow", "fol",
+               "takeaways", "giveaways"]
+GOALIE_SUMS = ["wins", "losses", "ot_losses", "shutouts", "shots_against", "saves", "goals_against"]
+SKATERS = ["id", "name", "position", "status", "gp", *SKATER_SUMS, "toi_pg", "pp_toi_pg"]
+GOALIES = ["id", "name", "position", "status", "gp", "starts", *GOALIE_SUMS, "sv_pct", "gaa", "gsax"]
+LOG = ["game_id", "date", "opp", "home", "result", "us", "them", "shots", "shots_against", "xg", "xga", "cf_pct",
+       "high_danger", "high_danger_against", "ppg", "ppg_against", "goalie"]
+SIDES = {"L": 0, "C": 1, "R": 2}
+
+
+class Teams:
+    def __init__(self, cards):
+        self.cards, self.files = cards, cards.files
+        self.kept = {}                          # (abbreviation, day) -> (when read, facts)
+        self.lock = threading.Lock()
+
+    def _table(self, name: str) -> pd.DataFrame | None:
+        return self.files.read(paths.FEATURES_DIR / f"{name}.parquet")
+
+    # ---------- what is the same in every league ----------
+
+    def facts(self, abbreviation: str, today: dt.date) -> dict | None:
+        key = (abbreviation.upper(), today)
+        with self.lock:
+            hit = self.kept.get(key)
+            if hit and time.time() - hit[0] < KEEP_S:
+                return hit[1]
+        try:
+            facts = self._ask(key[0], season_start(today), today)
+        except pyodbc.Error as error:
+            raise DatabaseDown(f"{type(error).__name__}: {error}") from error
+        if facts is not None:                   # there are 32: nothing to push out but older days
+            with self.lock:
+                self.kept = {k: v for k, v in self.kept.items() if k[1] == today}
+                self.kept[key] = (time.time(), facts)
+        return facts
+
+    def _ask(self, abbreviation: str, start: int, today: dt.date) -> dict | None:
+        season, before = season_name(start), season_name(start - 1)
+        connection = self.cards.connect()
+        try:
+            cursor = connection.cursor()
+
+            def ask(sql, *params):
+                cursor.execute(sql, params)
+                names = [c[0] for c in cursor.description]
+                return [dict(zip(names, row)) for row in cursor.fetchall()]
+
+            teams = {t["id"]: t["abbrev"] for t in ask("SELECT TeamID AS id, Abbreviation AS abbrev FROM Reference.Teams")}
+            ids = {i for i, name in teams.items() if name == abbreviation}
+            schedule = ask(SCHEDULE_SQL, start) if ids else []
+            # The id that plays this season.
+            team_id = next((g[side] for g in schedule for side in ("home_id", "away_id") if g[side] in ids), None)
+            if team_id is None:
+                return None
+            last = ask(LAST_GAME_SQL, team_id, team_id, start)
+            lineup = ask(LINEUP_SQL, last[0]["game_id"], team_id) if last else []
+            people = {p["id"]: p for p in ask(ROSTER_SQL, team_id)}
+            # The roster table can miss a player (a call-up, an id new this week): one in the last
+            # lineup is on the team unless he has been signed elsewhere since.
+            gone = {p["id"] for p in ask(ELSEWHERE_SQL, last[0]["game_id"], team_id, team_id)} if last else set()
+            people.update({p["id"]: {k: p[k] for k in ("id", "name", "position")}
+                           for p in lineup if p["id"] not in people and p["id"] not in gone})
+            skaters = [i for i, p in people.items() if p["position"] != "G"]
+            box = (ask(BOX_SQL.format(ids=", ".join("?" * len(skaters))), start, *skaters) if skaters else [])
+            log = {s: self._log(s, ids) for s in (season, before)}
+            starters = {g["starter_id"] for rows in log.values() for g in rows if g["starter_id"]}
+            names = {}
+            if starters:
+                names = {p["id"]: p["name"] for p in ask(
+                    f"SELECT PlayerID AS id, FullName AS name FROM Reference.Players WHERE PlayerID IN ({', '.join('?' * len(starters))})",
+                    *starters)}
+        finally:
+            connection.close()
+
+        for rows in log.values():
+            for g in rows:
+                g["opp"], g["goalie"] = teams.get(g["opp_id"]), names.get(g["starter_id"])
+        a_night = {}
+        for g in schedule:
+            a_night[g["date"]] = a_night.get(g["date"], 0) + 1
+        ours = [{"date": plain(g["date"])[:10], "start_utc": g["start_utc"].isoformat() + "Z" if g["start_utc"] else None,
+                 "opp": teams.get(g["away_id"] if g["home_id"] == team_id else g["home_id"]),
+                 "home": g["home_id"] == team_id, "light": a_night[g["date"]] <= LIGHT_NIGHT}
+                for g in schedule if team_id in (g["home_id"], g["away_id"])]
+        return {"abbrev": abbreviation, "season": season, "teams": teams, "ids": ids, "log": log, "schedule": ours,
+                "people": people, "skaters": self._skaters(box, season), "goalies": self._goalies(people, season),
+                "lines": self._lines(lineup, last[0], teams, team_id, season) if last else None}
+
+    def _log(self, season: str, ids: set) -> list:
+        """The team's games, newest first, each with what it gave up (the opponent's row)."""
+        games = self._table(f"team_totals_{season}")
+        if games is None:
+            return []
+        mine = games[games["team_id"].isin(ids)]
+        theirs = games.set_index(["game_id", "team_id"])
+        out = []
+        for g in mine.to_dict("records"):
+            other = theirs.loc[(g["game_id"], g["opp_id"])]
+            attempts = g["cf_5v5"] + g["ca_5v5"]
+            out.append({
+                "game_id": int(g["nhl_game_id"]), "date": g["game_date"].date().isoformat(), "opp_id": g["opp_id"],
+                "home": bool(g["is_home"]), "result": g["result"], "us": g["score"], "them": g["opp_score"],
+                "shots": g["shots"], "shots_against": other["shots"], "xg": g["xg"], "xga": other["xg"],
+                "cf_pct": 100 * g["cf_5v5"] / attempts if attempts else None,
+                "high_danger": g["high_danger"], "high_danger_against": other["high_danger"],
+                "ppg": g["ppg"], "ppg_against": other["ppg"],
+                "starter_id": None if pd.isna(g["starter_id"]) else int(g["starter_id"])})
+        return sorted(out, key=lambda g: g["date"], reverse=True)
+
+    def _skaters(self, box: list, season: str) -> dict:
+        """{id: {gp, sums, last10 (the sums of his last games), toi_pg, pp_toi_pg}}, with any team this
+        season; power-play time the on-ice stats', as on his own page."""
+        special = self._table(f"strength_toi_{season}")
+        on_ice = {} if special is None else {(p, g): t for p, g, t in zip(special["player_id"], special["game_id"], special["pp_toi"])}
+        games = {}
+        for r in box:
+            games.setdefault(r["id"], []).append(r)
+        out = {}
+        for i, rows in games.items():           # each player's in date order
+            add = lambda part: {k: sum(r[k] or 0 for r in part) for k in SKATER_SUMS}
+            recent = rows[-LAST_GAMES:]
+            out[i] = {"gp": len(rows), **add(rows), "last10": {"gp": len(recent), **add(recent)},
+                      "toi_pg": sum(r["toi"] for r in rows) / len(rows),
+                      "pp_toi_pg": sum(on_ice.get((i, r["game_id"]), r["pp_toi"]) for r in rows) / len(rows)}
+        return out
+
+    def _goalies(self, people: dict, season: str) -> dict:
+        starts, advanced = self.files.read(paths.goalie_starts(season)), self._table(f"advanced_goalies_{season}")
+        scales = self._table("player_advanced_goalies")
+        out = {}
+        for i, p in people.items():
+            if p["position"] != "G" or starts is None:
+                continue
+            rows = starts[(starts["player_id"] == i) & starts["appeared"]]
+            if rows.empty:
+                continue
+            line = {k: float(rows[k].sum()) for k in GOALIE_SUMS}
+            line.update({"gp": len(rows), "starts": int(rows["is_starter"].sum()), "toi": float(rows["toi_seconds"].sum())})
+            line["sv_pct"] = line["saves"] / line["shots_against"] if line["shots_against"] else None
+            line["gaa"] = 3600 * line["goals_against"] / line["toi"] if line["toi"] else None
+            if advanced is not None and scales is not None:
+                scale = scales.loc[(scales["player_id"] == i) & (scales["season"] == season), "xga_scale"]
+                xga = advanced.loc[advanced["player_id"] == i, "xga"].sum()
+                line["gsax"] = float(xga * scale.iloc[0] - line["goals_against"]) if len(scale) else None
+            out[i] = line
+        return out
+
+    def _lines(self, lineup: list, last: dict, teams: dict, team_id: int, season: str) -> dict:
+        """The last game's lines by even-strength units, `others` (dressed in none of them: a 13th
+        forward's shifts, a seventh defenseman, one hurt early), its power plays with their share of
+        the time, and who started the last games in goal. Players by id."""
+        order = lambda p: (SIDES.get(p["position"], 3), p["name"])
+        units = lambda key, numbers: [u for u in ([p["id"] for p in sorted((p for p in lineup if p[key] == n), key=order)] for n in numbers) if u]
+        power = power_units(lineup)
+        seconds = [sum(p["pp_seconds"] or 0 for p in unit) for unit in power]
+        recent = [g["starter_id"] for g in self._log(season, {team_id})[:LAST_GAMES] if g["starter_id"]]
+        return {"date": plain(last["date"])[:10], "home": last["home_id"] == team_id,
+                "opp": teams.get(last["away_id"] if last["home_id"] == team_id else last["home_id"]),
+                "forwards": units("line", (1, 2, 3, 4)), "pairs": units("pair", (1, 2, 3)),
+                "others": [p["id"] for p in sorted(lineup, key=order) if p["line"] is None and p["pair"] is None and p["position"] != "G"],
+                "power_plays": [{"players": [p["id"] for p in sorted(unit, key=lambda p: -(p["pp_seconds"] or 0))],
+                                 "share": round(100 * s / sum(seconds))} for unit, s in zip(power, seconds) if unit and sum(seconds)],
+                "goalies": [{"id": i, "starts": recent.count(i)} for i in sorted(set(recent), key=lambda i: (-recent.count(i), recent.index(i)))],
+                "goalie_games": len(recent), "names": {p["id"]: p["name"] for p in lineup}}
+
+    # ---------- in a league ----------
+
+    def allowed(self, season: str, scoreset, teams: dict) -> dict:
+        """{"F", "D", "G": {team: (fantasy points its opponents' forwards / defensemen score a game, or
+        their goalie a start; its place, 1 = the most)}}."""
+        games = self._table(f"team_totals_{season}")
+        if games is None:
+            return {}
+        out = {}
+        for group, prefix, weights in (("F", "f_", scoreset.skaters), ("D", "d_", scoreset.skaters), ("G", "g_", scoreset.goalies)):
+            weights = {f"{prefix}{k}": w for k, w in weights.items() if w}
+            if any(k not in games for k in weights):
+                continue                        # the league scores a stat the games lack: say nothing
+            rows = games.dropna(subset=list(weights))
+            mean = sum(rows[k] * w for k, w in weights.items()).groupby(rows["opp_id"]).mean()
+            places = mean.rank(method="min", ascending=False)
+            out[group] = {teams.get(i): (round(float(v), 2), int(places[i])) for i, v in mean.items()}
+        return out
+
+    def view(self, facts: dict, today: dt.date, starts_on: str = "MON", scoreset=None, plan: dict | None = None) -> dict:
+        """`scoreset` None: no league, so no fantasy points, `facing`, matchup places or owners."""
+        season, me = facts["season"], facts["abbrev"]
+        log = facts["log"][season]
+        allowed = self.allowed(season, scoreset, facts["teams"]) if scoreset is not None else {}
+        facing = {g: {"value": v[me][0], "place": v[me][1], "average": round(sum(x for x, _ in v.values()) / len(v), 2)}
+                  for g, v in allowed.items() if me in v}
+        played = {g["date"] for g in log}
+        coming = [{**g, "matchup": {k: v[g["opp"]][1] for k, v in allowed.items() if g["opp"] in v} or None}
+                  for g in facts["schedule"] if g["date"] >= today.isoformat() and g["date"] not in played]
+        record = lambda games: [sum(g["result"] == r for g in games) for r in ("W", "L", "OTL")]
+        standings = self._table("team_standings")
+        place = [] if standings is None else standings[standings["team"] == me].to_dict("records")
+        return {
+            "team": me, "today": today.isoformat(), "season_name": season, "scoring": scoreset is not None,
+            "record": {"all": record(log), "home": record([g for g in log if g["home"]]), "road": record([g for g in log if not g["home"]]),
+                       "last10": record(log[:LAST_GAMES])},
+            "standing": {k: plain(v) for k, v in place[0].items() if k != "team"} if place else None,
+            "stats": self._stats(facts, season),
+            "last10_dates": [log[:LAST_GAMES][-1]["date"], log[0]["date"]] if log else None,
+            "seasons": self._seasons(facts),
+            "facing": facing or None,
+            "weeks": self._weeks(facts, today, starts_on),
+            "lines": facts["lines"] and {**{k: v for k, v in facts["lines"].items() if k != "names"},
+                                         "names": {str(i): n for i, n in facts["lines"]["names"].items()}},
+            **self._players(facts, scoreset),
+            "owners": self._owners(facts, plan) if scoreset is not None else None,
+            "upcoming": coming,
+            "log": {s: table(LOG, rows) for s, rows in facts["log"].items()},
+        }
+
+    def _stats(self, facts: dict, season: str) -> dict:
+        """{"season", "last10": {stat: [value, place, the median team's]}} of the Advanced tab."""
+        everyone = self._table("team_advanced")
+        out = {}
+        for span in ("season", "last10"):
+            rows = None if everyone is None else everyone[(everyone["season"] == season) & (everyone["span"] == span)]
+            mine = [] if rows is None else rows[rows["team_id"].isin(facts["ids"])].to_dict("records")
+            stats = [c[:-len("_rank")] for c in rows if c.endswith("_rank")] if mine else []
+            out[span] = {**{s: [plain(mine[0][s]), plain(mine[0][f"{s}_rank"]), plain(rows[s].median())] for s in stats},
+                         **{k: plain(mine[0][k]) for k in ("gp", "pp_goals", "pp_opps", "pk_goals_against", "pk_opps")}} if mine else None
+        return out
+
+    def _seasons(self, facts: dict) -> dict:
+        everyone = self._table("team_advanced")
+        if everyone is None:
+            return table([], [])
+        rows = everyone[everyone["team_id"].isin(facts["ids"]) & (everyone["span"] == "season")].sort_values("season", ascending=False)
+        stats = [c[:-len("_rank")] for c in everyone if c.endswith("_rank") and c != "points_rank"]
+        return table(["season", "gp", "wins", "losses", "ot_losses", "points", *stats], rows.to_dict("records"))
+
+    def _weeks(self, facts: dict, today: dt.date, starts_on: str) -> list:
+        played = {g["date"]: g for g in facts["log"][facts["season"]]}
+        out = []
+        for first in (today, today + dt.timedelta(days=7)):
+            dates = [d.isoformat() for d in roster.week_dates(first, starts_on)]
+            games = []
+            for g in facts["schedule"]:
+                if dates[0] <= g["date"] <= dates[-1]:
+                    done = played.get(g["date"])
+                    games.append({**g, "played": done is not None,
+                                  **({"result": done["result"], "score": f"{plain(done['us'])}-{plain(done['them'])}",
+                                      "game_id": done["game_id"]} if done else {})})
+            out.append({"from": dates[0], "to": dates[-1], "games": games})
+        return out
+
+    def _players(self, facts: dict, scoreset) -> dict:
+        """The two tables: everyone who has played this season, and the hurt who have not yet."""
+        rows = {"skaters": [], "goalies": []}
+        for i, p in facts["people"].items():
+            goalie = p["position"] == "G"
+            line = facts["goalies" if goalie else "skaters"].get(i)
+            status = self.cards.status(i)
+            if line is None and status is None:
+                continue
+            line = line or {"gp": 0, **({"starts": 0} if goalie else {})}
+            row = {**line, **p, "status": status}
+            if scoreset is not None and line["gp"]:
+                weights = scoreset.goalies if goalie else scoreset.skaters
+                row["fp"] = points(line, weights)
+                row["fp_per_game"] = None if row["fp"] is None else round(row["fp"] / line["gp"], 2)
+                if not goalie:
+                    recent = points(line["last10"], weights)
+                    row["fp_last10"] = None if recent is None else round(recent / line["last10"]["gp"], 2)
+            rows["goalies" if goalie else "skaters"].append(row)
+        priced = [] if scoreset is None else ["fp", "fp_per_game"]
+        rows["skaters"].sort(key=lambda r: (-(r.get("fp") or 0), -r["gp"], r["name"]))
+        rows["goalies"].sort(key=lambda r: (-r["starts"], -r["gp"], r["name"]))
+        return {"skaters": table([*SKATERS, *priced, *(["fp_last10"] if priced else [])], rows["skaters"]),
+                "goalies": table([*GOALIES, *priced], rows["goalies"])}
+
+    @staticmethod
+    def _owners(facts: dict, plan: dict | None) -> dict | None:
+        """{player id: {team, mine, opponent, waivers, positions}} from the league's newest plan; a
+        player it does not know is left out. None before the league has a plan."""
+        if plan is None:
+            return None
+        wanted = set(facts["people"]) | set(facts["lines"]["names"] if facts["lines"] else ())
+        return {str(r["player_id"]): {**owner, "waivers": bool(r.get("on_waivers")), "positions": r.get("positions")}
+                for owner, rows in reversed(holders(plan)) for r in rows if r["player_id"] in wanted}
+
+
+def power_units(lineup: list) -> list:
+    """The game's two power-play units. The stored ones group players by time together, which now and
+    then cuts five in two (3 and 2, the real second unit left out): then the five most used on the
+    power play are the first and the next five the second."""
+    stored = [[p for p in lineup if p["pp_unit"] == n] for n in (1, 2)]
+    used = sorted((p for p in lineup if p["position"] != "G" and p["pp_seconds"]), key=lambda p: -p["pp_seconds"])
+    if len(used) >= 8 and any(len(unit) < 4 for unit in stored):
+        return [used[:5], used[5:10]]
+    return stored
+
+
+SCHEDULE_SQL = """
+    SELECT s.GameDate AS date, s.StartTimeUTC AS start_utc, s.HomeTeamID AS home_id, s.AwayTeamID AS away_id
+    FROM Reference.Schedule s JOIN Reference.Seasons y ON y.SeasonID = s.SeasonID
+    WHERE y.StartYear = ? AND s.GameType = '2' ORDER BY s.GameDate, s.StartTimeUTC"""
+
+LAST_GAME_SQL = """
+    SELECT TOP 1 g.GameID AS game_id, g.GameDate AS date, g.HomeTeamID AS home_id, g.AwayTeamID AS away_id
+    FROM Game.Games g JOIN Reference.Seasons y ON y.SeasonID = g.SeasonID
+    WHERE (g.HomeTeamID = ? OR g.AwayTeamID = ?) AND y.StartYear = ? AND g.GameType = '2'
+      AND EXISTS (SELECT 1 FROM Lineups.GameLineups l WHERE l.GameID = g.GameID)
+    ORDER BY g.GameDate DESC, g.GameID DESC"""
+
+LINEUP_SQL = """
+    SELECT l.PlayerID AS id, p.FullName AS name, l.PositionCode AS position, l.ForwardLine AS line,
+           l.DefensePair AS pair, l.PowerPlayUnit AS pp_unit, l.PPSeconds AS pp_seconds
+    FROM Lineups.GameLineups l JOIN Reference.Players p ON p.PlayerID = l.PlayerID
+    WHERE l.GameID = ? AND l.TeamID = ? AND l.Dressed = 1"""
+
+ROSTER_SQL = """
+    SELECT DISTINCT h.PlayerID AS id, p.FullName AS name, p.PositionCode AS position
+    FROM Reference.PlayerTeamHistory h JOIN Reference.Players p ON p.PlayerID = h.PlayerID
+    WHERE h.TeamID = ? AND h.EndDate IS NULL"""
+
+ELSEWHERE_SQL = """
+    SELECT DISTINCT l.PlayerID AS id
+    FROM Lineups.GameLineups l JOIN Reference.PlayerTeamHistory h ON h.PlayerID = l.PlayerID AND h.EndDate IS NULL
+    WHERE l.GameID = ? AND l.TeamID = ? AND h.TeamID <> ?"""
+
+BOX_SQL = """
+    SELECT p.PlayerID AS id, p.GameID AS game_id, p.Goals AS goals, p.Assists AS assists, p.PlusMinus AS plus_minus,
+           COALESCE(p.PowerPlayGoals, 0) AS ppg, COALESCE(p.PowerPlayGoals, 0) + COALESCE(p.PowerPlayAssists, 0) AS ppp,
+           COALESCE(p.ShortHandedGoals, 0) AS shg, COALESCE(p.ShortHandedGoals, 0) + COALESCE(p.ShortHandedAssists, 0) AS shp,
+           p.Shots AS shots, p.Hits AS hits, p.Blocks AS blocks, p.PenaltyMinutes AS pim,
+           COALESCE(p.FaceoffWins, 0) AS fow, COALESCE(p.FaceoffLosses, 0) AS fol,
+           COALESCE(p.Takeaways, 0) AS takeaways, COALESCE(p.Giveaways, 0) AS giveaways,
+           p.TimeOnIceSeconds AS toi, COALESCE(p.PowerPlayTOISeconds, 0) AS pp_toi
+    FROM Stats.PlayerGameStats p JOIN Game.Games g ON g.GameID = p.GameID JOIN Reference.Seasons y ON y.SeasonID = g.SeasonID
+    WHERE y.StartYear = ? AND g.GameType = '2' AND p.TimeOnIceSeconds > 0 AND p.PlayerID IN ({ids})
+    ORDER BY g.GameDate, g.GameID"""

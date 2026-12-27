@@ -10,7 +10,7 @@
 import { html, useState, useEffect, useRef } from './vendor/htm-preact-3.1.1.mjs';
 import { api } from './api.js';
 import { useEscape, DayPicker, dateOf } from './layout.js';
-import { store, Photo, PlayerLink, PlayerName, Logo, Switch, PageTabs, SortHead, Loading, Problem } from './ui.js';
+import { store, Photo, PlayerLink, PlayerName, TeamLink, Logo, Switch, PageTabs, SortHead, Loading, Problem } from './ui.js';
 
 const LIVE = new Set(['LIVE', 'CRIT']);
 // OVER: the NHL's word between the last horn and the official Final -- over, its score shown.
@@ -33,7 +33,7 @@ const clockOf = (time) => (time || '').replace(/^0(?=\d:)/, '');
 // The score a goal made, the scoring team's first: "DET 1–4" (g.score is "NYR 4-1 DET", away first).
 const scoreAfter = (g) => {
   const away = g.team === (g.score || '').split(' ')[0];
-  return `${g.team} ${away ? g.away_score : g.home_score}–${away ? g.home_score : g.away_score}`;
+  return html`<${TeamLink} abbr=${g.team} /> ${away ? g.away_score : g.home_score}–${away ? g.home_score : g.away_score}`;
 };
 
 function clockTime(iso) {
@@ -431,7 +431,7 @@ function Goals({ game }) {
               <${Photo} src=${g.scorer.photo} name=${g.scorer.name} size=${34} />
               <span class="who"><span class="nm"><${PlayerLink} id=${g.scorer.id}>${g.scorer.name}</${PlayerLink}> <span class="meta">(${g.scorer.to_date})</span></span>
                 <span class="meta">${names(g.assists, ', ')}</span>
-                <span class="meta dim2">${g.team} · ${g.strength} · ${g.time}</span></span>
+                <span class="meta dim2"><${TeamLink} abbr=${g.team} /> · ${g.strength} · ${g.time}</span></span>
               <span class="sc"><span class="s">${score}</span>${by.me ? html`<span class="you">${signed(by.me)}</span>` : ''}${by.opp ? html`<span class="opp">${signed(by.opp)}</span>` : ''}</span>
               ${g.clip ? html`<a class="clip" href=${g.clip} target="_blank" rel="noopener" aria-label=${`Highlight: ${g.scorer.name}`}>
                 <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4v16l13-8z"></path></svg></a>` : html`<span></span>`}
@@ -567,7 +567,7 @@ function Plays({ game }) {
       <tbody>${periods.map((per) => html`
         <tr class="per"><td colspan=${fantasy ? 5 : 4}>${per.name} period</td></tr>
         ${per.plays.map((p) => { const fp = p.fp || {}; return html`<tr class=${p.owners.length ? `tint-${p.owners.includes('me') ? 'me' : 'opp'}` : ''}>
-          <td class="n" style="text-align: left">${p.time}</td><td><b>${p.team}</b></td>
+          <td class="n" style="text-align: left">${p.time}</td><td><b><${TeamLink} abbr=${p.team} /></b></td>
           <td><span class=${`chip t-${CHIP[p.type] || CODE[kind(p)]}`}>${CHIP[p.type] || CODE[kind(p)]}</span></td>
           <td class="wrap">${p.text}</td>
           ${fantasy && html`<td class="n">${fp.me ? html`<span class="you">${signed(fp.me)}</span>` : ''}${fp.me && fp.opp ? ' ' : ''}${fp.opp ? html`<span class="opp">${signed(fp.opp)}</span>` : ''}</td>`}
@@ -619,7 +619,9 @@ function Lines({ gameId, league, live, fantasy }) {
 
 const VIEWS = [['summary', 'Summary'], ['box', 'Box'], ['plays', 'Plays'], ['lines', 'Lines']];
 
-export function Game({ league, gameId, view, embedded }) {
+// `embedded`: no header of its own. Inside another page (a team's), `onView` changes the view in place
+// of the game's own address, and `onBack` with `from`, its name, is the way back.
+export function Game({ league, gameId, view, embedded, onView, onBack, from }) {
   const [game, setGame] = useState(null);
   const [error, setError] = useState(null);
   const [goalOf, seeGoals] = useGoalFlash();
@@ -633,20 +635,20 @@ export function Game({ league, gameId, view, embedded }) {
   const lead = game && game.away.score !== game.home.score ? (game.away.score > game.home.score ? 'away' : 'home') : null;
   return html`
     ${!embedded && html`<header class="game-head">
-      <a href="#/games" class="back" aria-label="Back to games"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"></path></svg></a>
+      <a href="#/games" class=${`back ${from ? 'named' : ''}`} aria-label=${`Back to ${from || 'games'}`} onClick=${onBack && ((e) => { e.preventDefault(); onBack(); })}><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"></path></svg>${from}</a>
       <span class="dim">${dayLabel(game && game.date)}${game ? ` · ${game.away.abbrev} @ ${game.home.abbrev}` : ''}</span>
       <span></span>
     </header>`}
     ${error && html`<${Problem}>${error}</${Problem}>`}
     ${game && html`<section class="scoreboard" aria-label="Score">
       ${goal && html`<span class="goal-flash" aria-hidden="true"></span>`}
-      <div class="side"><${Logo} abbr=${game.away.abbrev} big /><span class="nm"><span class="ab"><span class=${lead === 'home' ? 'dim2' : ''}>${game.away.abbrev}</span><${SituationTag} g=${game} team=${game.away.abbrev} now=${now} /></span><span class="meta">Away</span></span></div>
+      <div class="side"><${TeamLink} abbr=${game.away.abbrev}><${Logo} abbr=${game.away.abbrev} big /></${TeamLink}><span class="nm"><span class="ab"><span class=${lead === 'home' ? 'dim2' : ''}><${TeamLink} abbr=${game.away.abbrev} /></span><${SituationTag} g=${game} team=${game.away.abbrev} now=${now} /></span><span class="meta">Away</span></span></div>
       <div class="mid"><span class="num mono"><span class=${lead === 'home' ? 'dim' : ''}><${Score} value=${game.away.score ?? 0} pop=${goal && goal.side === 'away'} /></span><span class="dash">–</span><span class=${lead === 'away' ? 'dim' : ''}><${Score} value=${game.home.score ?? 0} pop=${goal && goal.side === 'home'} /></span></span>
         <span class="st">${game.state === 'FUT' || game.state === 'PRE' ? 'Not started' : html`<${GameClock} g=${game} now=${now} center />`}</span>
         <span class="st-sub">${goal ? html`<span class="goal-badge">GOAL</span>` : strength && html`<span class="strength">${strength}</span>`}</span></div>
-      <div class="side right"><span class="nm"><span class="ab"><${SituationTag} g=${game} team=${game.home.abbrev} now=${now} /><span class=${lead === 'away' ? 'dim2' : ''}>${game.home.abbrev}</span></span><span class="meta">Home</span></span><${Logo} abbr=${game.home.abbrev} big /></div>
+      <div class="side right"><span class="nm"><span class="ab"><${SituationTag} g=${game} team=${game.home.abbrev} now=${now} /><span class=${lead === 'away' ? 'dim2' : ''}><${TeamLink} abbr=${game.home.abbrev} /></span></span><span class="meta">Home</span></span><${TeamLink} abbr=${game.home.abbrev}><${Logo} abbr=${game.home.abbrev} big /></${TeamLink}></div>
     </section>`}
-    <${PageTabs} label="Game views" tabs=${VIEWS} value=${view} href=${(id) => `#/game/${gameId}/${id}`} />
+    <${PageTabs} label="Game views" tabs=${VIEWS} value=${view} onPick=${onView} href=${onView ? null : (id) => `#/game/${gameId}/${id}`} />
     <main class="screen">
       ${!game ? (!error && html`<${Loading} />`)
         : view === 'box' ? html`<${Box} game=${game} league=${league} />`

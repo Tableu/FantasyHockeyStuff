@@ -68,9 +68,12 @@ def steps(name: str, day: dt.date, copy_from: str | None = None) -> list:
                 (MODEL_FEATURES, ["build_feature_table.py", "--season", season]),
                 (PROJECTIONS, ["ros_predict.py", "--season", season, "--min-games-played", "0",
                                "--weights", "points-league"]),
-                # After the projections: only the player page reads these, so a failure costs no plan.
+                # After the projections: only the player and team pages read these, so a failure costs
+                # no plan.
                 (MODEL_FEATURES, ["build_advanced_seasons.py", "--season", season]),
-                (MODEL_FEATURES, ["build_player_advanced.py"])] + copy_back
+                (MODEL_FEATURES, ["build_player_advanced.py"]),
+                (MODEL_FEATURES, ["build_power_play_chances.py", "--season", season]),
+                (MODEL_FEATURES, ["build_team_totals.py", "--season", season])] + copy_back
     if name == "player_teams":
         # import_platform_ids: ids the preseason imports missed (call-ups), so a league that rosters
         # one names him (2026-11-01: Matt Tomkins hidden in beagles, Elias N. Pettersson in espn-la).

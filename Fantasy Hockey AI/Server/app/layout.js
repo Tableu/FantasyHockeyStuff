@@ -48,6 +48,12 @@ export function useEscape(active, onEscape) {
   }, [active]);
 }
 
+// Another address in place of this one: no step for Back (a tab or view of the page that is open).
+export function replaceHash(hash) {
+  history.replaceState(history.state, '', hash);
+  dispatchEvent(new Event('hashchange'));
+}
+
 // "2026-10-31" as a local date (a date, not a moment: no time zone shift).
 export function dateOf(iso) {
   const [y, m, d] = iso.split('-').map(Number);
