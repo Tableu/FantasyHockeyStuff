@@ -776,8 +776,10 @@ class Games:
 
     @staticmethod
     def _play(p, names, abbrev, owners) -> dict:
+        """A play as a sentence: `text`, and `parts`, the same with each player as [id, name]."""
         d, kind = p.get("details") or {}, p.get("typeDescKey", "")
-        who = lambda key: names.get(d.get(key), "") if d.get(key) else ""
+        # A name goes into the sentence between marks no name holds, to be found again in `parts`.
+        who = lambda key: f"\x00{d[key]}\x01{names[d[key]]}\x00" if names.get(d.get(key)) else ""
         if kind == "goal":
             helpers = ", ".join(n for n in (who("assist1PlayerId"), who("assist2PlayerId")) if n)
             text = f"{who('scoringPlayerId')}" + (f" ({helpers})" if helpers else " (unassisted)")
@@ -808,9 +810,12 @@ class Games:
                                    "losingPlayerId", "committedByPlayerId", "playerId") if d.get(k)]
         marks = sorted({o for o in (owners.of(i) for i in involved) if o})
         period = p.get("periodDescriptor") or {}
+        parts = [piece if i % 2 == 0 else [int(piece.split("\x01")[0]), piece.split("\x01")[1]]
+                 for i, piece in enumerate(text.split("\x00")) if piece]
+        text = "".join(piece if isinstance(piece, str) else piece[1] for piece in parts)
         return {"sort": p.get("sortOrder", 0), "period": period.get("number"),
                 "period_type": period.get("periodType"), "time": p.get("timeInPeriod"), "type": kind,
-                "team": abbrev.get(d.get("eventOwnerTeamId"), ""), "text": text, "owners": marks}
+                "team": abbrev.get(d.get("eventOwnerTeamId"), ""), "text": text, "parts": parts, "owners": marks}
 
     # ---------- lines ----------
 

@@ -9,7 +9,7 @@
 import { html, useState, useEffect } from './vendor/htm-preact-3.1.1.mjs';
 import { api } from './api.js';
 import { DayPicker, dayName, shortDay } from './layout.js';
-import { store, Photo, PlayerLink, InjuryTag, Points, posLabel, Switch, Toggle, Loading, Problem } from './ui.js';
+import { store, Photo, PlayerLink, InjuryTag, Points, posLabel, fullName, Switch, Toggle, Loading, Problem } from './ui.js';
 import { stateLabel } from './games.js';
 
 const STARTED = new Set(['LIVE', 'CRIT', 'OVER', 'OFF', 'FINAL']);
@@ -152,12 +152,12 @@ export function Matchup({ league, version, wide }) {
       ${pwin === null && html`<div class="ws-foot"><span class="dim">lead ${sg(lead)}</span><span class="dim">No P(win) yet: refresh for this week's plan.</span></div>`}
     </section>`;
   if (view === 'players') {
-    return html`${scoreHead}${bar}${h2h ? html`<${HeadToHead} h2h=${h2h} day=${day} />` : html`<${Loading} />`}`;
+    return html`${scoreHead}${bar}${h2h ? html`<${HeadToHead} h2h=${h2h} day=${day} wide=${wide} />` : html`<${Loading} />`}`;
   }
   return html`${scoreHead}${bar}<div class="two-col">
     <div class="two-main">
     ${data.today && opp && html`
-      <div class="sec"><h2>Tonight</h2><span class="note">${dayLabel(data.today)} · live</span></div>
+      <h2 class="sh-sec">Tonight<span>${dayLabel(data.today)} · live</span></h2>
       <div class="tonight">
         ${[['You', you, 'you'], ['Opponent', opp, 'opp']].map(([label, s, cls]) => html`<div>
           <span class="k">${label} · live / proj</span>
@@ -166,7 +166,7 @@ export function Matchup({ league, version, wide }) {
         </div>`)}
       </div>`}
 
-    <div class="sec"><h2>Week by day</h2><span class="note">final · <span style="color: var(--text)">live</span> · <span class="proj">projected</span></span></div>
+    <h2 class="sh-sec">Week by day<span>final · <span style="color: var(--text)">live</span> · <span class="proj">projected</span></span></h2>
     <table class="list fixed byday">
       <thead><tr><th scope="col">Day</th><th scope="col" class="n you">You</th><th scope="col" class="n opp">Opp</th>
         <th scope="col" class="n" style="width: 58px">+/−</th><th scope="col" class="n" style="width: 74px">Running</th></tr></thead>
@@ -187,7 +187,7 @@ export function Matchup({ league, version, wide }) {
     </div>
     <aside class="two-side">
 
-    <div class="sec"><h2>League this week</h2><span class="note">You're <b style="color: var(--text)">${ord(rank)}</b> of ${data.league.length}</span></div>
+    <h2 class="sh-sec">League this week<span>You're <b style="color: var(--text)">${ord(rank)}</b> of ${data.league.length}</span></h2>
     <table class="list fixed">
       <thead><tr><th scope="col" style="width: 40px">#</th><th scope="col">Team</th><th scope="col" class="n" style="width: 64px">Pts</th></tr></thead>
       <tbody>${data.league.map((t, i) => html`<tr class=${t.who ? `tint-${t.who === 'you' ? 'me' : 'opp'}` : ''}>
@@ -203,9 +203,9 @@ export function Matchup({ league, version, wide }) {
 // One side's player in a head-to-head row: his portrait, name, eligible positions and P% (none on the bench; IR), his game or
 // team -- on a day, the stat tags from his box line beside it --, and on the right his
 // points: the week's, or that day's, the projection until his game starts and then what he scored over it.
-function playerCell(p, date, side, columns, past) {
+function playerCell(p, date, side, columns, past, wide) {
   if (!p) return null;
-  const base = { id: p.player_id, name: p.name, photo: p.photo, elig: posLabel(p.positions), status: p.status, prob: '', probCls: '', info: '', real: '', proj: '', tone: side, dim: false, tags: [] };
+  const base = { id: p.player_id, name: wide ? fullName(p.player) : p.name, photo: p.photo, elig: posLabel(p.positions), status: p.status, prob: '', probCls: '', info: '', real: '', proj: '', tone: side, dim: false, tags: [] };
   if (!date) {
     // Days with a lineup set (a day ahead has none: slot null).
     const counted = Object.values(p.days).filter((e) => e.counts && e.slot !== null);
@@ -236,7 +236,7 @@ function playerCell(p, date, side, columns, past) {
 // slot; a day ahead has no lineup yet, so a game and not IR), the rest under Bench (the user, 2026-10-30),
 // closed until tapped (the user, 2026-10-31);
 // the totals add what counted (a day ahead: its projection).
-function HeadToHead({ h2h, day }) {
+function HeadToHead({ h2h, day, wide }) {
   const [benchOpen, setBenchOpen] = useState(false);   // the day's Bench: closed until tapped
   const entry = day === null ? null : h2h.days.find((d) => (day === 'today' ? d.state === 'today' : d.date === day));
   const date = entry ? entry.date : null;
@@ -260,7 +260,7 @@ function HeadToHead({ h2h, day }) {
   }, 0);
   const sum = (side, tone) => (entry && entry.state === 'ahead' ? html`<${Points} real="" proj=${f2(total(side))} />`
     : html`<${Points} real=${f2(total(side))} proj="" tone=${tone} />`);
-  const pair = (ys, os) => Array.from({ length: Math.max(ys.length, os.length) }, (_, i) => [playerCell(ys[i], date, 'you', h2h.columns, past), playerCell(os[i], date, 'opp', h2h.columns, past)]);
+  const pair = (ys, os) => Array.from({ length: Math.max(ys.length, os.length) }, (_, i) => [playerCell(ys[i], date, 'you', h2h.columns, past, wide), playerCell(os[i], date, 'opp', h2h.columns, past, wide)]);
   const rank = (p) => POSITIONS.indexOf(p.positions.split('/')[0]);
   // Plays that day: a game, and a slot that counts (a day ahead: anything but IR).
   const plays = (p) => { const e = p.days[date]; return !!e.game && e.counts; };

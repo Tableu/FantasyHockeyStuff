@@ -5,7 +5,7 @@
 import { html, useState, useEffect } from './vendor/htm-preact-3.1.1.mjs';
 import { api } from './api.js';
 import { NoPlan } from './layout.js';
-import { store, Photo, PlayerName, SortHead, Toggle, Loading, Problem } from './ui.js';
+import { store, Photo, PlayerName, SortHead, Toggle, fullName, Loading, Problem } from './ui.js';
 
 const f2 = (x) => (x === null || x === undefined ? '' : Number(x).toFixed(2));
 
@@ -63,7 +63,7 @@ const groupColumns = (group, columns) => (group.goalie ? columns.goalie : column
 
 // One group's rows in the Season table; `span` is the widest group's column count, so a group with
 // fewer columns (the goalies) is padded out to the table's edge.
-function Group({ group, columns, span, sort, onSort, perGame }) {
+function Group({ wide, group, columns, span, sort, onSort, perGame }) {
   const cols = heads(group.goalie, groupColumns(group, columns));
   const pad = Array.from({ length: Math.max(0, span - cols.length) });
   const rows = sorted(group.rows, sort, perGame);
@@ -80,7 +80,7 @@ function Group({ group, columns, span, sort, onSort, perGame }) {
         <tr>
           <th scope="row" class="stick">
             <div class="pcell"><${Photo} src=${row.photo} name=${row.name} />
-              <${PlayerName} id=${row.player_id} name=${row.name} positions=${row.positions} status=${row.flag} title=${row.player} /></div>
+              <${PlayerName} id=${row.player_id} name=${wide ? fullName(row.player) : row.name} positions=${row.positions} status=${row.flag} title=${row.player} /></div>
           </th>
           ${cells.map((c) => html`<td class=${c.cls || ''} style=${c.weight ? `font-weight: ${c.weight}` : ''}>${c.text}</td>`)}
           ${pad.map(() => html`<td></td>`)}
@@ -89,7 +89,8 @@ function Group({ group, columns, span, sort, onSort, perGame }) {
   </tbody>`;
 }
 
-export function Roster({ league, version }) {
+// Full names on a PC (`wide`), an initial and last name on a phone.
+export function Roster({ league, version, wide }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
   // The sort: {key, desc}, or null for the roster's order; kept on this device.
@@ -132,7 +133,7 @@ export function Roster({ league, version }) {
       <${Toggle} on=${perGame} onFlip=${flipPerGame} title="Show the stats per game">Per game</${Toggle}>
     </div>
     <div class="table-scroll"><table class="roster season">
-      ${groups.map((g) => html`<${Group} key=${g.name} group=${g} columns=${data.columns} span=${span}
+      ${groups.map((g) => html`<${Group} key=${g.name} wide=${wide} group=${g} columns=${data.columns} span=${span}
         sort=${sort} onSort=${sortBy} perGame=${perGame} />`)}
     </table></div>`;
 }

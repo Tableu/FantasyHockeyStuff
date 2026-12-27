@@ -109,9 +109,6 @@ a { color: var(--you); }
 .tabs a[aria-current="page"] { font-weight: 700; color: var(--text); background: var(--ground); border-top: 2px solid var(--you); margin-top: -1px; }
 
 /* Sections and simple tables (More tab) */
-.sec { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding: 12px 12px 6px; }
-.sec h2 { margin: 0; font-size: 13px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
-.sec .note { font-size: 11px; color: var(--text-3); }
 .empty { padding: 24px 16px; color: var(--text-3); font-size: 13px; line-height: 1.4; }
 .error { margin: 8px 12px; padding: 8px 10px; border: 1px solid #5A2228; background: #2A1216; color: var(--bad); border-radius: 4px; font-size: 12.5px; }
 
@@ -238,7 +235,6 @@ table.list td.dim { color: var(--text-3); }
 .link[aria-pressed="true"] { color: var(--you); font-weight: 600; }
 .link:disabled { opacity: .6; }
 .foot { margin: 8px 12px 12px; font-size: 11.5px; color: var(--text-3); line-height: 1.4; }
-.sec .seg button { height: 28px; padding: 0 9px; font-size: 12px; }
 
 /* The Plan tab's calendar (plan.js), as the design's Plan artboard */
 .btn.small { height: 32px; padding: 0 10px; font-size: 12px; flex: none; }
@@ -578,6 +574,7 @@ table.roster.fa td.fa-empty div { position: sticky; left: 0; max-width: min(100v
 .fa-head .acts { display: flex; align-items: center; gap: 4px; }
 .fa-body { flex: 1; min-height: 0; overflow-y: auto; padding-bottom: 16px; }
 .sh-sec { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin: 0; padding: 14px 16px 8px; font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--text-3); }
+.more .sh-sec, .two-col .sh-sec { padding-left: 12px; padding-right: 12px; }
 .sh-sec b { font-weight: inherit; }
 .sh-sec span { font-weight: 500; text-transform: none; letter-spacing: 0; }
 .opts { display: grid; gap: 6px; padding: 0 16px; }
@@ -884,6 +881,13 @@ table.pl-table tr.moved span { position: sticky; left: 0; padding-left: 12px; fo
 .pl-page.wide table.pl-table:not(.log) th, .pl-page.wide table.pl-table:not(.log) td { padding: 0 8px; }
 .pl-page.wide table.pl-table .stick { width: 84px; min-width: 84px; padding-left: 14px; }
 .pl-page.wide .pl-weekbar { padding-top: 20px; }
+
+/* A PC window too narrow for the games, a game and the goals side by side: the goals make way while a
+   game is open, and take the empty pane's room while none is. */
+@media (max-width: 1279px) {
+  .games-wide.picked .feed.rail, .games-wide:not(.picked):has(.feed.rail) .game-pane { display: none; }
+  .games-wide:not(.picked) .feed.rail { flex: 1; width: auto; }
+}
 
 /* A team's page (team.js), on the player page's frame (.pl-*): its logo in the header's circle, lines
    as cards, tables with a wider first column, the games as a list or a calendar, a game over them. */

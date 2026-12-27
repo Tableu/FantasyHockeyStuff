@@ -65,6 +65,9 @@ export function PlayerName({ id, name, positions, status, title }) {
     ${positions && html`<span class="pn-pos">${posLabel(positions)}</span>`}<${InjuryTag} status=${status} /></span>`;
 }
 
+// A plan's player as his bare name: "Sebastian Aho (CAR)" -> "Sebastian Aho".
+export const fullName = (player) => (player || '').replace(/\s*\([A-Z]{2,3}\)\s*$/, '');
+
 // Names as a list shows them, {id: name}: `style` last (a line's cards), short (J. Hughes, a phone's
 // tables) or full (a PC's); two who would read the same get the next longer one. `people` [[id, full name]].
 export function displayNames(people, style) {

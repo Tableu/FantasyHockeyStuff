@@ -8,7 +8,7 @@
 import { html, useState, useEffect } from './vendor/htm-preact-3.1.1.mjs';
 import { api } from './api.js';
 import { NoPlan, useEscape } from './layout.js';
-import { store, TEAMS as TEAM_NAMES, Photo, PlayerName, Owner, SortHead, Toggle, Loading, Problem } from './ui.js';
+import { store, TEAMS as TEAM_NAMES, Photo, PlayerName, Owner, SortHead, Toggle, fullName, Loading, Problem } from './ui.js';
 
 const POSITIONS = ['C', 'LW', 'RW', 'D', 'G'];
 const STATUS = { all: 'Any', fa: 'Free agent', w: 'Waivers' };
@@ -191,7 +191,7 @@ export function Players({ league, version, wide }) {
         ${shown.map((r) => html`<tr>
           <th scope="row" class="stick">
             <div class="pcell"><${Photo} src=${r.photo} name=${r.name} />
-              <span class="pcol"><${PlayerName} id=${r.player_id} name=${r.name} positions=${r.positions} status=${r.flag} title=${r.player} />
+              <span class="pcol"><${PlayerName} id=${r.player_id} name=${wide ? fullName(r.player) : r.name} positions=${r.positions} status=${r.flag} title=${r.player} />
                 ${r.waivers && html`<${Owner} owner=${FREE} waivers />`}</span></div>
           </th>
           ${cols.map(([key, , cls]) => html`<td class=${key === 'ros' ? `${cls} proj` : cls} style=${key === 'fp_per_game' ? 'font-weight: 600' : ''}>${cellText(r, key, data.columns, perGame)}</td>`)}

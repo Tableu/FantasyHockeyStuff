@@ -344,7 +344,7 @@ export function Games({ league, version, wide, selected, view }) {
   const none = today ? 'No NHL games today.' : 'No NHL games that day.';
   if (wide) {
     // A game card keeps the view the open game shows, so moving between games stays on Box (say).
-    return html`<div class="games-wide">
+    return html`<div class=${`games-wide ${selected ? 'picked' : ''}`}>
       <section class="games-list" aria-label="Today's games">
         <header class="screen-head">
           ${picker || html`<span class="h">Games <span class="dim">${dayLabel()}</span></span>`}
@@ -569,7 +569,7 @@ function Plays({ game }) {
         ${per.plays.map((p) => { const fp = p.fp || {}; return html`<tr class=${p.owners.length ? `tint-${p.owners.includes('me') ? 'me' : 'opp'}` : ''}>
           <td class="n" style="text-align: left">${p.time}</td><td><b><${TeamLink} abbr=${p.team} /></b></td>
           <td><span class=${`chip t-${CHIP[p.type] || CODE[kind(p)]}`}>${CHIP[p.type] || CODE[kind(p)]}</span></td>
-          <td class="wrap">${p.text}</td>
+          <td class="wrap">${(p.parts || [p.text]).map((x) => (typeof x === 'string' ? x : html`<${PlayerLink} id=${x[0]}>${x[1]}</${PlayerLink}>`))}</td>
           ${fantasy && html`<td class="n">${fp.me ? html`<span class="you">${signed(fp.me)}</span>` : ''}${fp.me && fp.opp ? ' ' : ''}${fp.opp ? html`<span class="opp">${signed(fp.opp)}</span>` : ''}</td>`}
         </tr>`; })}`)}</tbody>
     </table>`}`;

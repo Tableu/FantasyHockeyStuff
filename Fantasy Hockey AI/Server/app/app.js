@@ -402,14 +402,14 @@ const REFRESHES = [
 function MoreNoLeague({ status, onAdd }) {
   return html`<div class="more">
     <div class="more-league">
-    <div class="sec"><h2>Fantasy league</h2></div>
+    <h2 class="sh-sec">Fantasy league</h2>
     <p class="empty" style="padding-top: 0; padding-bottom: 8px">Add your Fleaflicker or ESPN league to see your
       roster, the free agents worth adding, a plan for the week and your matchup. Games shows your players and
       their fantasy points once it's added.</p>
     <div style="padding: 0 12px 16px"><button type="button" class="btn" onClick=${onAdd}>Add a league</button></div>
     </div>
     <div class="more-server">
-    <div class="sec"><h2>Server</h2></div>
+    <h2 class="sh-sec">Server</h2>
     <table class="kv"><tbody><tr><th scope="row">Server day</th><td>${dayLabel(status.day)}</td></tr></tbody></table>
     </div>
   </div>`;
@@ -441,7 +441,7 @@ function More({ status, league, onLeague, version, onLogout, onRefresh, running,
   if (status.league_file) rows.push(['League', `${status.league_file} (not the platform)`]);
   return html`<div class="more">
     <div class="more-refresh">
-    <div class="sec"><h2>Refresh</h2><span class="note">this league${status.tap_wait_s ? ` · again in ${Math.ceil(status.tap_wait_s / 60)} min` : ''}<span class="pull-hint"> · pull down = Quick</span></span></div>
+    <h2 class="sh-sec">Refresh<span>this league${status.tap_wait_s ? ` · again in ${Math.ceil(status.tap_wait_s / 60)} min` : ''}<span class="pull-hint"> · pull down = Quick</span></span></h2>
     <div class="choices" role="group" aria-label="Refresh">
       ${REFRESHES.map(([mode, label, what, takes]) => html`
         <button type="button" class="choice" disabled=${running} onClick=${() => onRefresh(mode)}>
@@ -451,7 +451,7 @@ function More({ status, league, onLeague, version, onLogout, onRefresh, running,
     </div>
     </div>
     <div class="more-league">
-    <div class="sec"><h2>League</h2></div>
+    <h2 class="sh-sec">League</h2>
     <div class="choices" role="group" aria-label="League">
       ${status.leagues.map((name) => html`
         <div class="league-row">
@@ -467,17 +467,17 @@ function More({ status, league, onLeague, version, onLogout, onRefresh, running,
     <div style="padding: 10px 12px"><button type="button" class="btn" onClick=${onAdd}>Add a league</button></div>
     </div>
     <div class="more-log">
-    <div class="sec"><h2>Refresh log</h2><span class="note">tap one for its lines</span></div>
+    <h2 class="sh-sec">Refresh log<span>tap one for its lines</span></h2>
     <${RefreshLog} version=${version} />
     </div>
     <div class="more-server">
-    <div class="sec"><h2>Server</h2></div>
+    <h2 class="sh-sec">Server</h2>
     <table class="kv"><tbody>
       ${rows.map(([k, v]) => html`<tr><th scope="row">${k}</th><td>${v}</td></tr>`)}
     </tbody></table>
     </div>
     <div class="more-device">
-    <div class="sec"><h2>This browser</h2></div>
+    <h2 class="sh-sec">This browser</h2>
     <p class="empty" style="padding-top: 0; padding-bottom: 8px">Your leagues are kept for this browser by a cookie,
       not an account: forget it (or clear this site's cookies) and you'll add them again.</p>
     <div style="padding: 0 12px 16px"><button type="button" class="btn" onClick=${onLogout}>Forget this browser</button></div>
@@ -657,7 +657,7 @@ function App() {
               : tab === 'more' ? html`<${More} status=${status} league=${league} onLeague=${chooseLeague} version=${version} onLogout=${logout} onRefresh=${refresh} running=${running} onAdd=${openAdd} onRemove=${remove} />`
                 : tab === 'players' ? html`<${Players} league=${league} version=${version} wide />`
                   : tab === 'plan' ? html`<${Plan} league=${league} version=${version} wide />`
-                    : tab === 'matchup' ? html`<${Matchup} league=${league} version=${version} />`
+                    : tab === 'matchup' ? html`<${Matchup} league=${league} version=${version} wide />`
                       : html`<${Roster} league=${league} version=${version} wide />`}
           </${Guard}>
         </main>
