@@ -1,9 +1,11 @@
 #!/usr/bin/env python
 """A season's advanced stats for the app's player page (plan: ~/.claude/plans/player-page.md), as the
 sums its boxes and By season table are worked out from -- counts, not percentages, so a rate can be
-changed without a rebuild. Three files under data/features/:
+changed without a rebuild. Four files under data/features/:
 
 - `advanced_skaters_{season}.parquet`: one row per skater, regular season, summed across teams.
+- `recent_skaters_{season}.parquet`: the same sums over each skater's last LAST_GAMES games, with
+  the days of the first and last (`first_date`, `last_date`).
 - `advanced_goalies_{season}.parquet`: one row per goalie per game he played (the game log shows
   xGA by game). `xga` is the model's own; build_player_advanced.py, which turns both files into what
   the page shows, scales it so a season's xGA equals its goals.
@@ -36,6 +38,7 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(mess
 log = logging.getLogger("advanced-seasons")
 
 REGULAR_SEASON = "2"
+LAST_GAMES = 10
 POWER_PLAY = "3, 7, 11"             # 5v4, 5v3, 4v3
 # Reference.Situations with a skater more than the other side, and with one fewer, on a penalty: the
 # first's skaters on the ice (6 = the goalie pulled on the power play). 6v5 is not a power play.
@@ -57,7 +60,8 @@ def fetch(cursor, sql: str, season_id: int) -> pd.DataFrame:
 def skater_games(cursor, season_id: int) -> pd.DataFrame:
     """One row per skater per game he played."""
     games = fetch(cursor, """
-        SELECT p.GameID AS game_id, p.PlayerID AS player_id, p.TeamID AS team_id, p.PositionCode AS position,
+        SELECT p.GameID AS game_id, g.GameDate AS game_date, p.PlayerID AS player_id, p.TeamID AS team_id,
+               p.PositionCode AS position,
                p.Goals AS goals, p.Assists AS assists,
                COALESCE(p.PowerPlayGoals, 0) + COALESCE(p.PowerPlayAssists, 0) AS ppp,
                COALESCE(p.ShortHandedGoals, 0) + COALESCE(p.ShortHandedAssists, 0) AS shp,
@@ -96,7 +100,7 @@ def skater_games(cursor, season_id: int) -> pd.DataFrame:
     key = ["game_id", "player_id"]
     for part in (individual, on_ice, zone_starts(cursor, season_id)):
         games = games.merge(part, on=key, how="left", validate="1:1")
-    counts = [c for c in games if c not in (*key, "team_id", "position")]
+    counts = [c for c in games if c not in (*key, "game_date", "team_id", "position")]
     # No analytics row = no events in that situation, not unknown (features/extract.py).
     games[counts] = games[counts].apply(pd.to_numeric).fillna(0).astype(float)
     # The team's power-play time: each second split over the skaters on for it, added up again.
@@ -141,12 +145,19 @@ def zone_starts(cursor, season_id: int) -> pd.DataFrame:
 
 
 def skater_season(games: pd.DataFrame) -> pd.DataFrame:
-    counts = [c for c in games if c not in ("game_id", "player_id", "team_id", "position")]
+    counts = [c for c in games if c not in ("game_id", "game_date", "player_id", "team_id", "position")]
     by_player = games.sort_values("game_id").groupby("player_id")
     table = by_player[counts].sum()
     table.insert(0, "gp", by_player.size())
     table.insert(0, "position", by_player["position"].last())
     return table.reset_index()
+
+
+def recent_skaters(games: pd.DataFrame) -> pd.DataFrame:
+    """The sums over each skater's last LAST_GAMES games, by date: a postponed game keeps its low id."""
+    last = games.sort_values(["game_date", "game_id"]).groupby("player_id").tail(LAST_GAMES)
+    days = last.groupby("player_id")["game_date"].agg(first_date="min", last_date="max")
+    return skater_season(last).merge(days, left_on="player_id", right_index=True)
 
 
 def goalie_games(cursor, season_id: int) -> pd.DataFrame:
@@ -186,6 +197,7 @@ def main():
             raise SystemExit(f"{season}: no on-ice stats in this database -- build it on the PC's")
         skaters, goalies = skater_season(games), goalie_games(cursor, season_id)
         paths.write_parquet(skaters, out / f"advanced_skaters_{season}.parquet")
+        paths.write_parquet(recent_skaters(games), out / f"recent_skaters_{season}.parquet")
         paths.write_parquet(goalies, out / f"advanced_goalies_{season}.parquet")
         paths.write_parquet(games[["player_id", "game_id", "pp_toi", "sh_toi"]], out / f"strength_toi_{season}.parquet")
         log.info("%s: %d skaters, %d goalie games -> %s", season, len(skaters), len(goalies), out)

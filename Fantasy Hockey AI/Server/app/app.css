@@ -1015,9 +1015,10 @@ a.pl-day { color: inherit; text-decoration: none; }
 .pl-day.light .s { color: var(--warn); }
 .pl-day.today, .pl-day.won.today { border-color: var(--you); }
 .tm-boxes { display: grid; gap: 6px; padding: 0 14px; }
-.tm-spans { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 14px 0; }
-.tm-spans h2 { margin: 0; font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--text-3); }
-.tm-spans p { margin: 2px 0 0; font-size: 11px; color: var(--text-3); }
+.pl-spans { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 14px 0; }
+.pl-spans h2 { margin: 0; font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--text-3); }
+.pl-spans p { margin: 2px 0 0; font-size: 11px; color: var(--text-3); }
+.pl-spans .seg { flex: none; }
 .pcard { min-width: 0; display: flex; flex-direction: column; gap: 1px; padding: 5px 8px; border: 1px solid var(--rule); border-radius: 6px; background: var(--ground-2); }
 .pcard .pn { min-height: 20px; font-size: 13px; font-weight: 600; }
 .pcard-v { font-family: var(--mono); font-size: 11px; color: var(--text-2); }

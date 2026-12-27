@@ -219,6 +219,17 @@ def test_percentiles_say_who_they_are_among(cards):
     assert card(cards, FORWARD)["today"] == TODAY.isoformat()
 
 
+def test_last_ten(cards, tmp_path):
+    assert card(cards, FORWARD)["advanced"]["last10"] is None           # before the nightly that adds the file
+    cards.kept.clear()
+    pd.DataFrame({"player_id": [FORWARD, DEFENSEMAN], "season": "2026-27", "group": ["F", "D"], "gp": [10, 10],
+                  "ixg_pg": [0.8, 0.1], "ixg_pg_pct": [81.2, 5.0], "first_date": [dt.date(2026, 12, 1)] * 2,
+                  "last_date": [dt.date(2026, 12, 23)] * 2}).to_parquet(tmp_path / "player_last10_skaters.parquet")
+    assert card(cards, FORWARD)["advanced"]["last10"] == {
+        "values": {"ixg_pg": 0.8}, "percentiles": {"ixg_pg": 81}, "peers": {"count": 1, "medians": {"ixg_pg": 0.8}},
+        "games": 10, "from": "2026-12-01", "to": "2026-12-23"}
+
+
 def test_last_night_not_loaded_yet(cards):
     facts = cards.facts(DEFENSEMAN, TODAY)
     facts = {**facts, "games": [{"date": "2026-12-24", "start_utc": None, "opp": "MTL", "home": True}]}

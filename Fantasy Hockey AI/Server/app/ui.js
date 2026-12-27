@@ -230,6 +230,13 @@ export function PageHead({ wide, onBack, from, color, badge, title, status, line
   </header>`;
 }
 
+// The head of a page's advanced stats: the season, what the numbers are over and ranked against
+// (`note`), and Season or Last 10 when there is a last 10 (`onPick`).
+export function SpanHead({ wide, season, note, span, onPick }) {
+  return html`<div class="pl-spans"><div><h2>${wide ? 'Advanced stats · ' : ''}${season}</h2><p>${note}</p></div>
+    ${onPick && html`<${Switch} label="Games counted" options=${[['season', 'Season'], ['last10', 'Last 10']]} value=${span} onPick=${onPick} />`}</div>`;
+}
+
 // The page's first numbers in a row: `cells` [label, value, class, under it, title].
 export function Strip({ cells }) {
   return html`<div class="pl-strip">${cells.map(([k, v, cls, sub, title]) => html`<div title=${title}>

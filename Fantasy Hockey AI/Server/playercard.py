@@ -10,7 +10,7 @@ stats, game log and career, and in a league what he is worth there and who holds
 From the database (read-only, the app's only screen that asks it): who he is, his team's schedule, a
 skater's box scores this season and last, his season totals. From the nightly's files: a goalie's
 games (goalie_starts_*, advanced_goalies_*), the advanced stats with percentiles
-(player_advanced_*, build_player_advanced.py), power-play and short-handed time (strength_toi_*,
+(player_advanced_*, and over his last 10 player_last10_*; build_player_advanced.py), power-play and short-handed time (strength_toi_*,
 advanced_skaters_*: the box scores' own is too high), +/- and faceoff % by season (player_careers).
 His injury status is the merged report's (injury_status.parquet, written after each injury
 snapshot), the same with a league or without.
@@ -222,11 +222,16 @@ class Cards:
         group = "G" if goalie else "D" if bio["position"] == "D" else "F"
         peers = self._peers(self.files.read(paths.FEATURES_DIR / f"player_advanced_{kind}.parquet"),
                             season_name(start), None if goalie else group)
+        last10 = paths.FEATURES_DIR / f"player_last10_{kind}.parquet"
+        recent = next((r for r in self.files.of(last10, player_id) if r["season"] == season_name(start)), None)
+        if recent:
+            recent["peers"] = self._peers(self.files.read(last10), season_name(start), None if goalie else group)
         return {"player": {**{k: plain(v) for k, v in bio.items()}, "group": group,
                            "team": teams.get(team_id)},
                 "goalie": goalie, "season": season_name(start), "log": log, "career": career,
                 "loaded": (plain(loaded) or "")[:10],       # the newest day whose box scores are in
                 "advanced": sorted(advanced, key=lambda r: r["season"], reverse=True), "peers": peers,
+                "last10": recent,
                 "games": [{"date": plain(g["date"])[:10], "start_utc": g["start_utc"].isoformat() + "Z" if g["start_utc"] else None,
                            "opp": teams.get(g["away_id"] if g["home_id"] == team_id else g["home_id"]),
                            "home": g["home_id"] == team_id} for g in games]}
@@ -350,6 +355,8 @@ class Cards:
         # The page's stats are the columns with a percentile beside them.
         columns = facts["advanced"][0] if facts["advanced"] else {}
         stats = [c for c in columns if f"{c}_pct" in columns]
+        ranks = lambda r: {c: None if plain(r[f"{c}_pct"]) is None else round(r[f"{c}_pct"]) for c in stats}
+        ten = facts["last10"]
         lead = ["season", "gp"] + (["starts"] if goalie else [])
         return {
             "player": {**player, "photo": photo(player["nhl_id"], player["team"]),
@@ -358,9 +365,12 @@ class Cards:
             "scoring": weights, "fantasy": word,
             "weeks": weeks(facts, today, starts_on, weights, word),
             "advanced": {"stats": stats,
-                         "percentiles": {c: None if plain(now[f"{c}_pct"]) is None else round(now[f"{c}_pct"])
-                                         for c in stats} if now else None,
+                         "percentiles": ranks(now) if now else None,
                          "peers": facts["peers"],
+                         # His last 10 games (a goalie's starts), None before the nightly that adds them.
+                         "last10": {"values": {c: plain(ten[c]) for c in stats}, "percentiles": ranks(ten),
+                                    "peers": ten["peers"], "games": plain(ten["starts" if goalie else "gp"]),
+                                    "from": plain(ten["first_date"])[:10], "to": plain(ten["last_date"])[:10]} if ten and stats else None,
                          "seasons": table(lead + stats, facts["advanced"])},
             "log": {s: table((GOALIE_LOG if goalie else SKATER_LOG) + extra, [priced(r) for r in reversed(rows)])
                     for s, rows in facts["log"].items()},

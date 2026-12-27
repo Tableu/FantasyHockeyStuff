@@ -7,7 +7,7 @@
 import { html, useState, useEffect } from './vendor/htm-preact-3.1.1.mjs';
 import { api } from './api.js';
 import { useEscape } from './layout.js';
-import { store, TEAMS, TeamLink, Photo, posLabel, Switch, Toggle, PageTabs, PageHead, Strip, StatGrid, StatBox, WeekStrip, monthDay, Loading, Problem } from './ui.js';
+import { store, TEAMS, TeamLink, Photo, posLabel, Switch, Toggle, PageTabs, PageHead, SpanHead, Strip, StatGrid, StatBox, WeekStrip, monthDay, Loading, Problem } from './ui.js';
 
 // ---------- numbers ----------
 
@@ -181,8 +181,9 @@ function Overview({ data, live }) {
 
 // ---------- Advanced ----------
 
-function Box({ stat, value, percentile, median, group }) {
-  const [label, write, what, kind] = ADVANCED[stat];
+function Box({ stat, value, percentile, median, group, ten }) {
+  const [label, write, whole, kind] = ADVANCED[stat];
+  const what = ten && stat === 'start_share' ? "Share of his team's last 10 games he started" : whole;
   const pct = missing(percentile) ? null : kind === 'low' ? 100 - percentile : percentile;
   const third = pct === null || kind === 'flat' ? '' : pct >= 67 ? 'top' : pct <= 33 ? 'bottom' : '';
   const tone = kind === 'luck' ? { top: 'hot', bottom: 'cold' }[third] || '' : { top: 'high', bottom: 'low' }[third] || '';
@@ -190,22 +191,27 @@ function Box({ stat, value, percentile, median, group }) {
   return html`<${StatBox} label=${label} value=${write(value)} rank=${pct === null ? 'not ranked' : `${ordinal(pct)} percentile`} tone=${tone} title=${title} />`;
 }
 
-function Advanced({ data, wide }) {
+function Advanced({ data, wide, span, setSpan }) {
   const { advanced, goalie, player } = data;
   const seasons = rowsOf(advanced.seasons);
   const now = seasons.find((r) => r.season === data.season_name);
-  const peers = advanced.peers || { count: 0, medians: {} };
-  const need = goalie ? '10+ starts' : '10+ GP';
+  // His last 10 games (a goalie's starts): not in an answer from before the nightly that adds them.
+  const ten = span === 'last10' && advanced.last10;
+  const values = ten ? ten.values : now;
+  const ranks = (ten || advanced).percentiles;
+  const peers = (ten || advanced).peers || { count: 0, medians: {} };
+  const against = peers.count ? `percentile vs ${peers.count} ${PEERS[player.group]}` : '';
+  const note = ten ? `${ten.games < 10 ? `${ten.games} ${goalie ? 'starts' : 'games'} · ` : ''}${monthDay(ten.from)} – ${monthDay(ten.to)}${against && ` · ${against}’ last 10${goalie ? ' starts' : ''}`}`
+    : against && `${against} with ${goalie ? '10+ starts' : '10+ GP'}`;
   const cols = advanced.stats.filter((s) => ADVANCED[s] && !BOX_ONLY.has(s));
   return html`<div class="pl-advanced">
     <section class="pl-card">
-      <h2 class="sh-sec">${wide ? 'Advanced stats · ' : ''}${data.season_name}
-        <span>${peers.count ? `percentile vs ${peers.count} ${PEERS[player.group]} with ${need}` : ''}</span></h2>
-      ${now ? (goalie ? GOALIE_GROUPS : SKATER_GROUPS).map(([title, note, across, onPhone, stats]) => html`
+      <${SpanHead} wide=${wide} season=${data.season_name} note=${values ? note : ''} span=${ten ? 'last10' : 'season'} onPick=${advanced.last10 && setSpan} />
+      ${values ? (goalie ? GOALIE_GROUPS : SKATER_GROUPS).map(([title, note, across, onPhone, stats]) => html`
         <h3 class="sh-sec">${title}<span>${note}</span></h3>
         <div class="pl-boxes" style=${`grid-template-columns: repeat(${wide ? across : onPhone}, minmax(0, 1fr))`}>
-          ${stats.map((s) => html`<${Box} stat=${s} value=${now[s]} percentile=${advanced.percentiles && advanced.percentiles[s]}
-            median=${peers.medians[s]} group=${player.group} />`)}
+          ${stats.map((s) => html`<${Box} stat=${s} value=${values[s]} percentile=${ranks && ranks[s]}
+            median=${peers.medians[s]} group=${player.group} ten=${!!ten} />`)}
         </div>`) : html`<p class="pl-none">No advanced stats this season yet: they are worked out overnight from his games.</p>`}
     </section>
     ${seasons.length > 0 && html`<section class="pl-card">
@@ -385,6 +391,7 @@ export function PlayerPage({ league, id, version, wide, from, onBack, nav, cover
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
   const [tab, setTab] = useState('overview');
+  const [span, setSpan] = useState('season');
   useEffect(() => {
     let gone = false;
     setError(null);
@@ -397,7 +404,7 @@ export function PlayerPage({ league, id, version, wide, from, onBack, nav, cover
   const shown = tabs.some(([t]) => t === tab) ? tab : tabs[0][0];
   const bar = html`<${PageTabs} label="Player sections" tabs=${tabs} value=${shown} onPick=${setTab} />`;
   const section = data && (shown === 'overview' ? html`<${Overview} data=${data} live=${live} />`
-    : shown === 'advanced' ? html`<${Advanced} data=${data} wide=${wide} />`
+    : shown === 'advanced' ? html`<${Advanced} data=${data} wide=${wide} span=${span} setSpan=${setSpan} />`
       : shown === 'log' ? html`<${GameLog} data=${data} />` : html`<${Career} data=${data} />`);
   const body = error ? html`<${Problem}>${error.status === 404 ? 'No such player.' : error.message}</${Problem}>`
     : !data ? html`<${Loading} />` : null;

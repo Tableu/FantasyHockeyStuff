@@ -132,6 +132,34 @@ def test_goalie_table(ranked):
     assert np.isnan(table.loc[51, "sv_pct_vs_career"])                  # no career
 
 
+def test_last_ten_games_are_by_date(advanced):
+    """Twelve games; the lowest id was postponed and played last, so it counts and the first two do not."""
+    days = pd.date_range("2026-10-01", periods=12).date
+    games = pd.DataFrame({"game_id": [*range(2, 13), 1], "game_date": days, "player_id": 7, "team_id": 10, "position": "C",
+                          "goals": [1.0] * 2 + [0.0] * 9 + [5.0]})
+    (row,) = advanced.recent_skaters(games).to_dict("records")
+    assert (row["gp"], row["goals"], row["first_date"], row["last_date"]) == (10, 5.0, days[2], days[11])
+
+
+def test_goalie_last_ten_starts(ranked):
+    """Team 5 plays 14: goalie 50 starts the first twelve and relieves in the 13th; 51 starts the last two."""
+    row = {"team_id": 5, "decision": "W", "shots_against": 30, "saves": 28, "goals_against": 2, "team_score": 3,
+           "xga": 1.0, "high_danger_shots": 5, "high_danger_goals": 1, "shots_5v5": 25, "goals_5v5": 1}
+    days = pd.date_range("2026-10-01", periods=14).date
+    games = pd.DataFrame([{**row, "game_id": i, "game_date": days[i], "player_id": 50, "is_starter": 1,
+                           "saves": 20 if i < 2 else 28, "goals_against": 10 if i < 2 else 2} for i in range(12)]
+                         + [{**row, "game_id": 12, "game_date": days[12], "player_id": 50, "is_starter": 0}]
+                         + [{**row, "game_id": i, "game_date": days[i], "player_id": 51, "is_starter": 1} for i in (12, 13)])
+    season = ranked.goalie_table(games, TOTALS, "2026-27").set_index("player_id")
+    table = ranked.goalie_table(games, TOTALS, "2026-27", recent=True).set_index("player_id")
+    assert list(table["gp"]) == list(table["starts"]) == [10, 2]
+    assert table.loc[50, "sv_pct"] == pytest.approx(100 * 28 / 30)      # the two bad starts and the relief are out
+    assert table.loc[50, "start_share"] == 80 and table.loc[51, "start_share"] == 20      # of games 5-14
+    assert (table["xga_scale"] == season["xga_scale"]).all()            # the season's own
+    assert (table.loc[50, "first_date"], table.loc[50, "last_date"]) == (days[2], days[11])
+    assert table.loc[50, "sv_pct_pct"] == 100 and np.isnan(table.loc[51, "sv_pct_pct"])
+
+
 def test_nightly_builds_them_before_the_copy_back():
     import scheduled
     names = [command[0] for _, command in scheduled.steps("nightly", dt.date(2026, 12, 26), "db,1433")]

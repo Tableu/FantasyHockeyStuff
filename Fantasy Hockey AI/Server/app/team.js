@@ -7,7 +7,7 @@
 import { html, useState, useEffect, useRef } from './vendor/htm-preact-3.1.1.mjs';
 import { api } from './api.js';
 import { useEscape, dateOf, replaceHash } from './layout.js';
-import { TEAMS, teamPlace, displayNames, TeamLink, Logo, PlayerName, PlayerCard, Owner, Switch, PageTabs, PageHead, Strip, StatGrid,
+import { TEAMS, teamPlace, displayNames, TeamLink, Logo, PlayerName, PlayerCard, Owner, Switch, PageTabs, PageHead, SpanHead, Strip, StatGrid,
   StatBox, DayBox, WeekStrip, SortHead, monthDay, Loading, Problem } from './ui.js';
 import { Game } from './games.js';
 
@@ -115,9 +115,8 @@ function Advanced({ data, wide, span, setSpan }) {
   const [first, last] = data.last10_dates || [];
   return html`<div class="pl-advanced">
     <section class="pl-card" aria-label="Advanced stats">
-      <div class="tm-spans"><div><h2>${wide ? 'Advanced stats · ' : ''}${data.season_name}</h2>
-          <p>${span === 'season' ? `${now.gp} games · rank of ${TEAM_COUNT} teams, 1st = best` : `${monthDay(first)} – ${monthDay(last)} · rank against every team’s last 10`}</p></div>
-        <${Switch} label="Games counted" options=${[['season', 'Season'], ['last10', 'Last 10']]} value=${span} onPick=${setSpan} /></div>
+      <${SpanHead} wide=${wide} season=${data.season_name} span=${span} onPick=${setSpan}
+        note=${span === 'season' ? `${now.gp} games · rank of ${TEAM_COUNT} teams, 1st = best` : `${monthDay(first)} – ${monthDay(last)} · rank against every team’s last 10`} />
       ${GROUPS.map(([title, note, across, onPhone, stats]) => html`
         <h3 class="sh-sec">${title}<span>${note}</span></h3>
         <div class="tm-boxes" style=${`grid-template-columns: repeat(${wide ? across : onPhone}, minmax(0, 1fr))`}>${stats.map((s) => {

@@ -8,6 +8,9 @@ page shows, one row per player per season, under data/features/:
   a league's own values for xFP/g.
 - `player_advanced_goalies.parquet`: `gp`, `starts`, the 12 GOALIE_STATS and `xga_scale`, which the
   game log multiplies a game's xGA by.
+- `player_last10_skaters.parquet`, `player_last10_goalies.parquet`: the same for the newest season
+  over each skater's last 10 games and each goalie's last 10 starts (relief left out), with
+  `first_date` and `last_date`; the percentiles are among everyone's last 10.
 
 `{stat}_pct` is his percentile (0-100, the share at or below him) among the season's forwards,
 defensemen or goalies with MIN_GAMES games (goalies: starts), NaN when he has fewer. It is of the
@@ -31,6 +34,7 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(mess
 log = logging.getLogger("player-advanced")
 
 MIN_GAMES = 10
+LAST_STARTS = 10                    # a goalie's last 10; a skater's are build_advanced_seasons.LAST_GAMES
 MIN_CAREER_SHOTS = 200              # before his career SH% is one to compare with
 MIN_CAREER_SHOTS_AGAINST = 1500     # the same for a goalie's SV%
 
@@ -98,7 +102,9 @@ def skater_table(sums: pd.DataFrame, totals: pd.DataFrame, season: str) -> pd.Da
     return table.reset_index()
 
 
-def goalie_table(games: pd.DataFrame, totals: pd.DataFrame, season: str) -> pd.DataFrame:
+def goalie_table(games: pd.DataFrame, totals: pd.DataFrame, season: str, recent: bool = False) -> pd.DataFrame:
+    """`recent`: over each goalie's last LAST_STARTS starts. What they are held to -- the league's SV%,
+    the xGA scale -- stays the season's."""
     g = games.copy()
     shots, goals = g["shots_against"].sum(), g["goals_against"].sum()
     league_sv = 1 - goals / shots
@@ -106,6 +112,10 @@ def goalie_table(games: pd.DataFrame, totals: pd.DataFrame, season: str) -> pd.D
     g["xga"] *= scale                                   # the season's xGA adds up to its goals
     g["quality"] = g["saves"] / g["shots_against"].clip(lower=1) >= league_sv
     g["won"] = g["decision"] == "W"
+    team_games = g.groupby("team_id")["game_id"].nunique()
+    if recent:
+        everyone_played = g.sort_values(["game_date", "game_id"])
+        g = everyone_played[everyone_played["is_starter"].astype(bool)].groupby("player_id").tail(LAST_STARTS)
     started = g[g["is_starter"].astype(bool)]
     counts = ["shots_against", "saves", "goals_against", "xga", "high_danger_shots", "high_danger_goals",
               "shots_5v5", "goals_5v5", "team_score", "quality", "won"]
@@ -113,9 +123,11 @@ def goalie_table(games: pd.DataFrame, totals: pd.DataFrame, season: str) -> pd.D
     b = started.groupby("player_id")[counts].sum().astype(float).reindex(a.index)
     starts = started.groupby("player_id").size().reindex(a.index, fill_value=0)
     # A traded goalie's share is of an average of his teams' games.
-    team_games = g.groupby("team_id")["game_id"].nunique()
     his_teams = g.drop_duplicates(["player_id", "team_id"])
     available = his_teams["team_id"].map(team_games).groupby(his_teams["player_id"]).mean()
+    start_share = 100 * starts / available
+    if recent:                                          # of his team's own last games: the share he started
+        start_share = recent_start_share(everyone_played).reindex(a.index)
 
     # His career against each season's own league SV%: the league's has fallen .024 since 2014-15.
     past = totals[totals["is_goalie"] & (totals["season"] < season)]
@@ -129,7 +141,7 @@ def goalie_table(games: pd.DataFrame, totals: pd.DataFrame, season: str) -> pd.D
         "gsax": a["xga"] - a["goals_against"],
         "sv_pct_5v5": 100 * (1 - a["goals_5v5"] / a["shots_5v5"]),
         "quality_start_pct": 100 * b["quality"] / starts,
-        "start_share": 100 * starts / available,
+        "start_share": start_share,
         "shots_per_start": b["shots_against"] / starts,
         "xga_per_start": b["xga"] / starts,
         "high_danger_per_start": b["high_danger_shots"] / starts,
@@ -144,7 +156,21 @@ def goalie_table(games: pd.DataFrame, totals: pd.DataFrame, season: str) -> pd.D
     table.insert(0, "gp", g.groupby("player_id").size())
     table.insert(0, "season", season)
     table["xga_scale"] = scale
+    if recent:
+        table[["first_date", "last_date"]] = g.groupby("player_id")["game_date"].agg(["min", "max"])
     return table.reset_index()
+
+
+def recent_start_share(games: pd.DataFrame) -> pd.Series:
+    """The share of his team's last LAST_STARTS games each goalie started (`games` in date order; his
+    team is the one he started for last)."""
+    order = games.drop_duplicates(["team_id", "game_id"]).groupby("team_id").tail(LAST_STARTS)
+    started = games[games["is_starter"].astype(bool)]
+    in_window = started.merge(order[["team_id", "game_id"]], on=["team_id", "game_id"])
+    counts = in_window.groupby(["player_id", "team_id"]).size()
+    his_team = started.groupby("player_id")["team_id"].last()
+    share = [100 * counts.get((player, team), 0) / (order["team_id"] == team).sum() for player, team in his_team.items()]
+    return pd.Series(share, index=his_team.index, dtype=float)
 
 
 def build(kind: str, make, totals: pd.DataFrame) -> pd.DataFrame:
@@ -164,6 +190,14 @@ def main():
     totals["is_goalie"] = totals["is_goalie"].astype(bool)
     skaters = build("skaters", skater_table, totals)
     goalies = build("goalies", goalie_table, totals)
+    season = skaters["season"].max()
+    recent = paths.FEATURES_DIR / f"recent_skaters_{season}.parquet"
+    if recent.exists():
+        sums = pd.read_parquet(recent)
+        table = skater_table(sums, totals, season).merge(sums[["player_id", "first_date", "last_date"]], on="player_id")
+        paths.write_parquet(table, paths.FEATURES_DIR / "player_last10_skaters.parquet")
+    games = pd.read_parquet(paths.FEATURES_DIR / f"advanced_goalies_{season}.parquet")
+    paths.write_parquet(goalie_table(games, totals, season, recent=True), paths.FEATURES_DIR / "player_last10_goalies.parquet")
     log.info("%d skater and %d goalie seasons, %s to %s -> %s", len(skaters), len(goalies),
              skaters["season"].min(), skaters["season"].max(), paths.FEATURES_DIR)
 
