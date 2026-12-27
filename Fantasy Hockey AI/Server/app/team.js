@@ -158,7 +158,7 @@ function Lines({ data, wide }) {
   const units = (list, across, names) => list.map((u) => html`<div class="tm-unit" style=${`grid-template-columns: repeat(${across}, minmax(0, 1fr))`}>${u.map((id) => card(id, names))}</div>`);
   const nameOf = (id) => (goalies[id] ? goalies[id].name : full[id] || '');
   return html`<section class="pl-card tm-lines" aria-label="Lines">
-    <h2 class="sh-sec">Last game · ${monthDay(lines.date)} ${lines.home ? 'vs ' : '@'}<${TeamLink} abbr=${lines.opp} />${data.scoring && html`<span>FP per game under each name</span>`}</h2>
+    <h2 class="sh-sec"><b>Last game · ${monthDay(lines.date)} ${lines.home ? 'vs ' : '@'}<${TeamLink} abbr=${lines.opp} /></b>${data.scoring && html`<span>FP per game under each name</span>`}</h2>
     <div class="tm-two"><div>
       <h3 class="sh-sec">Forward lines</h3>${units(lines.forwards, 3, last)}
       <h3 class="sh-sec">Defense pairs</h3>${units(lines.pairs, 2, full)}

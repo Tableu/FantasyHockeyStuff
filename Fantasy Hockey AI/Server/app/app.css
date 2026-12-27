@@ -578,6 +578,7 @@ table.roster.fa td.fa-empty div { position: sticky; left: 0; max-width: min(100v
 .fa-head .acts { display: flex; align-items: center; gap: 4px; }
 .fa-body { flex: 1; min-height: 0; overflow-y: auto; padding-bottom: 16px; }
 .sh-sec { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin: 0; padding: 14px 16px 8px; font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--text-3); }
+.sh-sec b { font-weight: inherit; }
 .sh-sec span { font-weight: 500; text-transform: none; letter-spacing: 0; }
 .opts { display: grid; gap: 6px; padding: 0 16px; }
 .opts.five { grid-template-columns: repeat(5, minmax(0, 1fr)); }
