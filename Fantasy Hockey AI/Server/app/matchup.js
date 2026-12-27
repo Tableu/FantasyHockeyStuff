@@ -7,7 +7,7 @@
 // scores are the platform's (the server keeps them a minute), so this polls once a minute while
 // the app is on screen. On a PC the Overview's league week is a column beside the rest (.two-col).
 import { html, useState, useEffect } from './vendor/htm-preact-3.1.1.mjs';
-import { api } from './api.js';
+import { api, recall } from './api.js';
 import { DayPicker, dayName, shortDay } from './layout.js';
 import { store, Photo, PlayerLink, InjuryTag, Points, posLabel, fullName, Switch, Toggle, Loading, Problem } from './ui.js';
 import { stateLabel } from './games.js';
@@ -80,9 +80,11 @@ function counts(side) {
   return `${side.in_play} playing · ${side.to_play} to come · ${side.done} done`;
 }
 
+const playing = (d) => [d.you, d.opp].some((side) => side && side.in_play > 0);
+
 export function Matchup({ league, version, wide }) {
-  const [data, setData] = useState(null);
-  const [h2h, setH2h] = useState(null);
+  const [data, setData] = useState(() => recall(() => api.matchup(league), playing));
+  const [h2h, setH2h] = useState(() => (data ? recall(() => api.matchupPlayers(league)) : null));
   const [error, setError] = useState(null);
   // The view (kept on this device; Players first, as the design) and the Players view's span.
   const [view, setView] = useState(() => store.get('fh.matchup.view') || 'players');

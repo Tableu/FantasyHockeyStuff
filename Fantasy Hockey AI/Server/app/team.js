@@ -6,7 +6,7 @@
 // no fantasy points, owners or matchup places; the rest is the same.
 import { html, useState, useEffect, useRef } from './vendor/htm-preact-3.1.1.mjs';
 import { api } from './api.js';
-import { useEscape, dateOf, replaceHash } from './layout.js';
+import { useAnswer, useEscape, dateOf, replaceHash } from './layout.js';
 import { TEAMS, teamPlace, displayNames, TeamLink, Logo, PlayerName, PlayerCard, Owner, Switch, PageTabs, PageHead, SpanHead, Strip, StatGrid,
   StatBox, DayBox, WeekStrip, SortHead, monthDay, Loading, Problem } from './ui.js';
 import { Game } from './games.js';
@@ -316,21 +316,13 @@ function Head({ data, team, wide, onBack, from }) {
 // button; `nav`: the app's bottom tabs on a phone; `covered`: another page is over this one.
 export function TeamPage({ league, team, game, view, version, wide, from, onBack, nav, covered }) {
   useEscape(true, onBack);
-  const [data, setData] = useState(null);
-  const [error, setError] = useState(null);
+  const [data, error] = useAnswer(() => api.team(league, team), [league, team, version]);
   const [tab, setTab] = useState(game ? 'games' : 'overview');
   // What each tab was left on, kept while the page is open.
   const [span, setSpan] = useState('season');
   const [kind, setKind] = useState('skaters');
   const [sorts, setSorts] = useState({});
   const [look, setLook] = useState({ range: 'upcoming', calendar: false, month: null });
-  useEffect(() => {
-    let gone = false;
-    setError(null);
-    api.team(league, team).then((got) => { if (!gone) setData(got); })
-      .catch((e) => { if (!gone) { setData(null); setError(e); } });
-    return () => { gone = true; };
-  }, [league, team, version]);
   // Back from a game: the step before it, or the list when the app was opened on the game itself.
   const inside = useRef(false);
   useEffect(() => { if (!game) inside.current = true; }, [game]);

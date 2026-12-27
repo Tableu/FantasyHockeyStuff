@@ -8,7 +8,7 @@
 // a whistle when play stops, the strength (5-on-4) by the clock, and a goal lights its card and the
 // game's header up, pops the score and drops into the goal feed.
 import { html, useState, useEffect, useRef } from './vendor/htm-preact-3.1.1.mjs';
-import { api } from './api.js';
+import { api, recall } from './api.js';
 import { useEscape, DayPicker, dateOf } from './layout.js';
 import { store, Photo, PlayerLink, PlayerName, TeamLink, Logo, Switch, PageTabs, SortHead, Loading, Problem } from './ui.js';
 
@@ -148,6 +148,10 @@ function dayLabel(iso) {
 
 // The day the list shows, kept while the app is open: back from a game, the list is on its day.
 let shownDay = 'today';
+
+// Whether an answer's scores move, so an old copy misleads: a game on, or due to have started.
+const moving = (g) => LIVE.has(g.state) || (!DONE.has(g.state) && new Date(g.start_utc) < Date.now());
+const lastGames = (league, day) => recall(() => api.games(league, day === 'today' ? undefined : day), (got) => got.games.some(moving));
 
 // Polls `load` every 5 s while `live()` says a game is on, else every minute; at once when the
 // app comes back on screen.
@@ -310,15 +314,15 @@ function card(g, href, current, now, goal) {
 }
 
 export function Games({ league, version, wide, selected, view }) {
-  const [games, setGames] = useState(null);
-  const [goals, setGoals] = useState(null);
-  const [week, setWeek] = useState(null);
+  const [games, setGames] = useState(() => lastGames(league, shownDay));
+  const [goals, setGoals] = useState(() => (games && shownDay === 'today' ? recall(() => api.goals(league)) : null));
+  const [week, setWeek] = useState(() => { const last = recall(() => api.gamesWeek(league)); return last && last.week; });
   const [error, setError] = useState(null);
   const [open, setOpen] = useState(false);
   const [day, setDay] = useState(shownDay);
   const [goalOf, seeGoals] = useGoalFlash();
   const today = day === 'today';
-  const pick = (d) => { shownDay = d; setDay(d); setGames(null); setOpen(false); };
+  const pick = (d) => { shownDay = d; setDay(d); setGames(lastGames(league, d)); setOpen(false); };
 
   useEffect(() => {
     api.gamesWeek(league).then((got) => setWeek(got.week)).catch(() => setWeek(null));
@@ -581,7 +585,7 @@ function Plays({ game }) {
 const mmss = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 
 function Lines({ gameId, league, live, fantasy }) {
-  const [data, setData] = useState(null);
+  const [data, setData] = useState(() => recall(() => api.lines(league, gameId), () => live));
   const [error, setError] = useState(null);
   const [team, setTeam] = useState(1);
   const [win, setWin] = useState('recent');
@@ -625,7 +629,7 @@ const VIEWS = [['summary', 'Summary'], ['box', 'Box'], ['plays', 'Plays'], ['lin
 // `embedded`: no header of its own. Inside another page (a team's), `onView` changes the view in place
 // of the game's own address, and `onBack` with `from`, its name, is the way back.
 export function Game({ league, gameId, view, embedded, onView, onBack, from }) {
-  const [game, setGame] = useState(null);
+  const [game, setGame] = useState(() => recall(() => api.game(league, gameId), moving));
   const [error, setError] = useState(null);
   const [goalOf, seeGoals] = useGoalFlash();
   usePoll(async () => {
@@ -652,7 +656,7 @@ export function Game({ league, gameId, view, embedded, onView, onBack, from }) {
       <div class="side right"><span class="nm"><span class="ab"><${SituationTag} g=${game} team=${game.home.abbrev} now=${now} /><span class=${lead === 'away' ? 'dim2' : ''}><${TeamLink} abbr=${game.home.abbrev} /></span></span><span class="meta">Home</span></span><${TeamLink} abbr=${game.home.abbrev}><${Logo} abbr=${game.home.abbrev} big /></${TeamLink}></div>
     </section>`}
     <${PageTabs} label="Game views" tabs=${VIEWS} value=${view} onPick=${onView} href=${onView ? null : (id) => `#/game/${gameId}/${id}`} />
-    <main class="screen">
+    <main class="screen" key=${view}>
       ${!game ? (!error && html`<${Loading} />`)
         : view === 'box' ? html`<${Box} game=${game} league=${league} />`
           : view === 'plays' ? html`<${Plays} game=${game} />`

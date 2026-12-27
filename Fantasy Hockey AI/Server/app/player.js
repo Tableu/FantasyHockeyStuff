@@ -6,7 +6,7 @@
 // Projections (ROS, coming nights) are slanted, muted and say so; xFP/g is of games played, so upright.
 import { html, useState, useEffect } from './vendor/htm-preact-3.1.1.mjs';
 import { api } from './api.js';
-import { useEscape } from './layout.js';
+import { useAnswer, useEscape } from './layout.js';
 import { store, TEAMS, TeamLink, Photo, posLabel, Switch, Toggle, PageTabs, PageHead, SpanHead, Strip, StatGrid, StatBox, WeekStrip, monthDay, Loading, Problem } from './ui.js';
 
 // ---------- numbers ----------
@@ -388,17 +388,10 @@ function useTonight(data, league) {
 // `covered`: another page is over it; `onName`: told his name once it is known.
 export function PlayerPage({ league, id, version, wide, from, onBack, nav, covered, onName }) {
   useEscape(true, onBack);
-  const [data, setData] = useState(null);
-  const [error, setError] = useState(null);
+  const [data, error] = useAnswer(() => api.player(league, id), [league, id, version]);
   const [tab, setTab] = useState('overview');
   const [span, setSpan] = useState('season');
-  useEffect(() => {
-    let gone = false;
-    setError(null);
-    api.player(league, id).then((got) => { if (!gone) { setData(got); onName(got.player.name); } })
-      .catch((e) => { if (!gone) { setData(null); setError(e); } });
-    return () => { gone = true; };
-  }, [league, id, version]);
+  useEffect(() => { if (data) onName(data.player.name); }, [data]);
   const live = useTonight(data, league);
   const tabs = wide ? [['advanced', 'Advanced stats'], ...TABS.slice(2)] : TABS;
   const shown = tabs.some(([t]) => t === tab) ? tab : tabs[0][0];

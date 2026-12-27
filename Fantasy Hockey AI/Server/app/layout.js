@@ -1,6 +1,7 @@
 // The PC layout (plan: the Fantasy Hockey PC design canvas): a window at least WIDE_PX wide gets
 // the sidebar, wide tables and side panels instead of sheets; narrower ones keep the phone layout.
 import { html, useState, useEffect, useRef } from './vendor/htm-preact-3.1.1.mjs';
+import { recall } from './api.js';
 
 export const WIDE_PX = 1024;
 
@@ -30,6 +31,20 @@ export function useWide() {
     return () => media.removeEventListener('change', on);
   }, []);
   return wide;
+}
+
+// What a screen shows: [data, error] of `ask` (() => api.roster(league)), asked again when `deps`
+// change. The last answer to the same question shows at once, until the new one takes its place.
+export function useAnswer(ask, deps) {
+  const [got, setGot] = useState(() => ({ data: recall(ask), error: null }));
+  useEffect(() => {
+    let gone = false;
+    setGot((g) => ({ data: recall(ask) || g.data, error: null }));
+    ask().then((data) => { if (!gone) setGot({ data, error: null }); })
+      .catch((error) => { if (!gone) setGot({ data: null, error }); });
+    return () => { gone = true; };
+  }, deps);
+  return [got.data, got.error];
 }
 
 // Esc runs `onEscape` while `active` (a panel, menu or page that is open): the one opened last only,

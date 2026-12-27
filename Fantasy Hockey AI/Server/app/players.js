@@ -7,7 +7,7 @@
 // bottom sheet; on a PC (`wide`) a panel beside the table.
 import { html, useState, useEffect } from './vendor/htm-preact-3.1.1.mjs';
 import { api } from './api.js';
-import { NoPlan, useEscape } from './layout.js';
+import { NoPlan, useAnswer, useEscape } from './layout.js';
 import { store, TEAMS as TEAM_NAMES, Photo, PlayerName, Owner, SortHead, Toggle, fullName, Loading, Problem } from './ui.js';
 
 const POSITIONS = ['C', 'LW', 'RW', 'D', 'G'];
@@ -118,8 +118,7 @@ function FilterPanel({ data, filter, setFilter, count, onClose, wide }) {
 }
 
 export function Players({ league, version, wide }) {
-  const [data, setData] = useState(null);
-  const [error, setError] = useState(null);
+  const [data, error] = useAnswer(() => api.players(league), [league, version]);
   const [filter, setFilter] = useState(NO_FILTER);
   const [open, setOpen] = useState(false);
   // The sort: {key, desc}, ROS high to low until a header is tapped; kept on this device.
@@ -129,15 +128,6 @@ export function Players({ league, version, wide }) {
   // The stats as totals or a game each; kept on this device.
   const [perGame, setPerGame] = useState(() => store.get('fh.players.perGame') === '1');
   useEscape(open, () => setOpen(false));
-
-  useEffect(() => {
-    let gone = false;
-    setError(null);
-    api.players(league)
-      .then((got) => { if (!gone) setData(got); })
-      .catch((e) => { if (!gone) { setData(null); setError(e); } });
-    return () => { gone = true; };
-  }, [league, version]);
 
   if (error) return error.status === 404 ? html`<${NoPlan} />` : html`<${Problem}>${error.message}</${Problem}>`;
   if (!data) return html`<${Loading} />`;

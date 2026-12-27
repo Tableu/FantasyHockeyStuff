@@ -4,8 +4,8 @@
 // Matchup is matchup.js (P5). Everything shown comes from the plan server (api.js);
 // nothing is computed here. A window WIDE_PX or wider (layout.js) gets the PC layout: the tabs as a
 // sidebar, and Games as a list, the chosen game and the goal feed side by side.
-import { html, render, useState, useEffect, useRef, useCallback, useErrorBoundary } from './vendor/htm-preact-3.1.1.mjs';
-import { api, onStale } from './api.js';
+import { html, render, useState, useEffect, useRef, useCallback, useLayoutEffect, useErrorBoundary } from './vendor/htm-preact-3.1.1.mjs';
+import { api, onStale, recall, forgetAnswers } from './api.js';
 import { Roster } from './roster.js';
 import { Players } from './players.js';
 import { Plan } from './plan.js';
@@ -260,9 +260,11 @@ function JobStrip({ job, onClose }) {
 }
 
 // A screen that throws shows what went wrong and a way out, instead of leaving the app frozen
-// (Preact keeps the last good page and stops updating). Keyed by the route, so moving on resets it.
-function Guard({ children }) {
+// (Preact keeps the last good page and stops updating). Keyed by the route, so moving on resets it;
+// `on`: what else does, without a fresh screen (a game's views).
+function Guard({ on, children }) {
   const [error, reset] = useErrorBoundary();
+  useEffect(reset, [on]);
   if (error) {
     return html`<div class="error" role="alert">This screen hit an error: ${String(error.message || error)}.
       <br /><button type="button" class="btn small" style="margin-top: 8px" onClick=${() => { reset(); location.reload(); }}>Reload</button>
@@ -280,7 +282,7 @@ function Tabs({ tab, side, fantasy }) {
 }
 
 function RefreshLog({ version }) {
-  const [jobs, setJobs] = useState(null);
+  const [jobs, setJobs] = useState(() => recall(() => api.jobs()));
   const [error, setError] = useState(null);
   const [open, setOpen] = useState(null);
   const [lines, setLines] = useState({});
@@ -506,6 +508,8 @@ function App() {
   const savedAt = useStale();
   const screen = useRef(null);
   const tracking = useRef(null);
+  // Another tab starts at its top: one shown at once would keep the last one's place.
+  useLayoutEffect(() => { if (screen.current) screen.current.scrollTop = 0; }, [league, route.tab]);
   const statusAsked = useRef(0);    // the newest status request: an older answer is dropped
   // A browser with no league sees only the tabs that need none (status.features); a fantasy tab's
   // link lands on Games. Before the first status: the route as asked (screens wait for it).
@@ -580,7 +584,7 @@ function App() {
   // and More blank until the next status poll, since only a new league reloads it.
   const chooseLeague = (name) => {
     if (name === league) return;
-    store.set('fh.league', name); setLeague(name); setStatus(null);
+    store.set('fh.league', name); setLeague(name); setStatus(recall(() => api.status(name)));
   };
   const refresh = async (mode) => {
     try {
@@ -601,6 +605,7 @@ function App() {
   // A league added: shown, and its first read and plan followed.
   const added = (name, started) => {
     store.set('fh.league', name);
+    forgetAnswers();
     setAdding(false); setError(null); setStatus(null);
     setLeague(name);
     // The league shown added again (this browser's link to it lost, then re-made): the league
@@ -612,6 +617,7 @@ function App() {
   const remove = async (name) => {
     try {
       const got = await api.removeLeague(name);
+      forgetAnswers();
       const next = (got.leagues || [])[0] || null;
       store.set('fh.league', next || '');
       setStatus(null);
@@ -625,6 +631,7 @@ function App() {
   const logout = async () => {
     try { await api.forget(); } catch (_) { /* out of reach: the copy still goes */ }
     try { await caches.delete('fh-data-v1'); } catch (_) { /* no Cache API */ }
+    forgetAnswers();
     store.set('fh.league', '');
     setStatus(null); setLeague(null); setJob(null);
     if (!league) loadStatus(null);  // no league before either: nothing else reloads the status
@@ -659,7 +666,7 @@ function App() {
         <${StaleBanner} savedAt=${savedAt} />
         ${error && !savedAt && html`<${Problem}>${error}</${Problem}>`}
         <main class=${`screen ${fill ? 'fill' : ''}`} ref=${screen}>
-          <${Guard} key=${games ? 'games' : tab}>
+          <${Guard} key=${`${league}/${games ? 'games' : tab}`}>
           ${!status ? html`<${Loading} />`
             : games ? html`<${Games} league=${league} version=${version} wide selected=${route.game || null} view=${route.view || 'summary'} />`
               : tab === 'more' ? html`<${More} status=${status} league=${league} onLeague=${chooseLeague} version=${version} onLogout=${logout} onRefresh=${refresh} running=${running} onAdd=${openAdd} onRemove=${remove} />`
@@ -676,7 +683,7 @@ function App() {
   const tabs = html`<${Tabs} tab=${tab} fantasy=${fantasy} />`;
   // One game: full screen, as the design's game screens -- no header, no tabs.
   if (route.game && status) {
-    return html`<div class="app" inert=${open}><${Guard} key=${`${route.game}/${route.view}`}><${Game} league=${league} gameId=${route.game} view=${route.view} /></${Guard}></div>${page(tabs)}`;
+    return html`<div class="app" inert=${open}><${Guard} key=${`${league}/${route.game}`} on=${route.view}><${Game} league=${league} gameId=${route.game} view=${route.view} /></${Guard}></div>${page(tabs)}`;
   }
   // Games: the app's header with the team selector (the user, 2026-10-20), no pull to refresh.
   if (tab === 'games' && status) {
@@ -684,7 +691,7 @@ function App() {
       <${Header} status=${status} league=${league} onLeague=${chooseLeague} job=${job} onRefresh=${refresh} now=${now} wide=${wide} tab=${tab} fantasy=${fantasy} onAdd=${openAdd} />
       <${JobStrip} job=${job} onClose=${closeJob} />
       <${StaleBanner} savedAt=${savedAt} />
-      <${Guard} key="games"><${Games} league=${league} version=${version} /></${Guard}>
+      <${Guard} key=${`${league}/games`}><${Games} league=${league} version=${version} /></${Guard}>
       ${tabs}
     </div>${page(tabs)}`;
   }
@@ -696,7 +703,7 @@ function App() {
     <main class="screen" ref=${screen}>
       ${pull > 0 && html`<div class="pull" style=${`height: ${pull}px`} aria-hidden="true">
         <span>${pull >= PULL_PX ? 'Release to refresh' : 'Pull to refresh'}</span></div>`}
-      <${Guard} key=${tab}>
+      <${Guard} key=${`${league}/${tab}`}>
       ${!status ? html`<${Loading} />`
         : tab === 'more'
         ? html`<${More} status=${status} league=${league} onLeague=${chooseLeague} version=${version} onLogout=${logout} onRefresh=${refresh} running=${running} onAdd=${openAdd} onRemove=${remove} />`

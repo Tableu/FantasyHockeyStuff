@@ -2,9 +2,9 @@
 // from GET /roster as the Season table -- each player's season in the league's scoring (tap a
 // header to sort; Per game shows the stats as rates). The day's view (each day's lineup, its
 // games and live points) is the Matchup's Players view since 2026-11-08 (the user).
-import { html, useState, useEffect } from './vendor/htm-preact-3.1.1.mjs';
+import { html, useState } from './vendor/htm-preact-3.1.1.mjs';
 import { api } from './api.js';
-import { NoPlan } from './layout.js';
+import { NoPlan, useAnswer } from './layout.js';
 import { store, Photo, PlayerName, SortHead, Toggle, fullName, Loading, Problem } from './ui.js';
 
 const f2 = (x) => (x === null || x === undefined ? '' : Number(x).toFixed(2));
@@ -91,23 +91,13 @@ function Group({ wide, group, columns, span, sort, onSort, perGame }) {
 
 // Full names on a PC (`wide`), an initial and last name on a phone.
 export function Roster({ league, version, wide }) {
-  const [data, setData] = useState(null);
-  const [error, setError] = useState(null);
+  const [data, error] = useAnswer(() => api.roster(league), [league, version]);
   // The sort: {key, desc}, or null for the roster's order; kept on this device.
   const [sort, setSort] = useState(() => {
     try { return JSON.parse(store.get('fh.roster.sort')) || null; } catch (_) { return null; }
   });
   // The stats as totals or a game each; kept on this device.
   const [perGame, setPerGame] = useState(() => store.get('fh.roster.perGame') === '1');
-
-  useEffect(() => {
-    let gone = false;
-    setError(null);
-    api.roster(league)
-      .then((got) => { if (!gone) setData(got); })
-      .catch((e) => { if (!gone) { setData(null); setError(e); } });
-    return () => { gone = true; };
-  }, [league, version]);
 
   const flipPerGame = () => { setPerGame(!perGame); store.set('fh.roster.perGame', perGame ? '0' : '1'); };
   // A column's first tap sorts it high to low, the second low to high, the third back to the roster.

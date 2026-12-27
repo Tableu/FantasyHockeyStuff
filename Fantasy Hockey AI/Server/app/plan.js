@@ -9,8 +9,8 @@
 // drop (GET /week/drops). Every change goes through POST /week/edit and the calendar comes back as
 // it now stands. The bench -- held but not starting -- is one row of counts, its players shown
 // beneath it only when opened. On a PC (`wide`) the picker is a panel beside the calendar.
-import { html, useState, useEffect } from './vendor/htm-preact-3.1.1.mjs';
-import { api } from './api.js';
+import { html, useState, useEffect, useRef } from './vendor/htm-preact-3.1.1.mjs';
+import { api, recall, remember, forgetAnswers } from './api.js';
 import { useEscape, NoPlan, askRefresh } from './layout.js';
 import { store, PlayerLink, PlayerName, InjuryTag, isHurt, posLabel, Switch, Loading, Problem } from './ui.js';
 
@@ -193,26 +193,33 @@ export function Plan({ league, version, wide }) {
   const [week, setWeek] = useState('this');
   // The chip shown: a week plan's label, or 'mine' for your picks alone; A until changed, kept here.
   const [show, setShow] = useState(() => store.get('fh.plan.show') || 'A');
-  const [data, setData] = useState(null);
-  const [sugg, setSugg] = useState(null);
   const [error, setError] = useState(null);
   const [sheet, setSheet] = useState(null);
   const [busy, setBusy] = useState(false);
   const [benchOpen, setBenchOpen] = useState(false);     // the bench rows: closed until opened
   const asked = show === 'mine' ? undefined : show;
+  const askWeek = () => api.week(league, week, asked), askSugg = () => api.suggestions(league, week);
+  const [data, setData] = useState(() => recall(askWeek));
+  const [sugg, setSugg] = useState(() => recall(askSugg));
+  const edits = useRef(0);       // a read asked for before an edit answers with the week before it
 
   useEffect(() => {
     let gone = false;
+    const before = edits.current;
+    const last = recall(askWeek);
+    if (last) setData(last);
     setError(null);
-    api.week(league, week, asked)
-      .then((got) => { if (!gone) setData(got); })
-      .catch((e) => { if (!gone) { setData(null); setError(e); } });
+    askWeek()
+      .then((got) => { if (!gone && before === edits.current) setData(got); })
+      .catch((e) => { if (!gone && before === edits.current) { setData(null); setError(e); } });
     return () => { gone = true; };
   }, [league, version, week, show]);
 
   useEffect(() => {
     let gone = false;
-    api.suggestions(league, week)
+    const last = recall(askSugg);
+    if (last) setSugg(last);
+    askSugg()
       .then((got) => { if (!gone) setSugg(got); })
       .catch(() => { if (!gone) setSugg(null); });     // the banner waits; the calendar stands alone
     return () => { gone = true; };
@@ -221,8 +228,13 @@ export function Plan({ league, version, wide }) {
   const choose = (label) => { setShow(label); store.set('fh.plan.show', label); setSheet(null); };
   const edit = async (body) => {
     setBusy(true);
+    edits.current += 1;
     try {
-      setData(await api.weekEdit(league, { week, show: asked, ...body }));
+      const got = await api.weekEdit(league, { week, show: asked, ...body });
+      // Every chip's week holds your picks, and this week's roster carries into the next.
+      forgetAnswers((address) => /^\/week\?/.test(address) && (week === 'this' || address.includes('week=next')));
+      remember(askWeek, got);
+      setData(got);
       setError(null);
     } catch (e) {
       setError(e);
@@ -240,6 +252,7 @@ export function Plan({ league, version, wide }) {
     try {
       await api.together(league, { on, week });
       setSugg({ ...sugg, together_chosen: on });
+      remember(askSugg, { ...sugg, together_chosen: on });
       askRefresh('plan');
     } catch (e) {
       setError(e);

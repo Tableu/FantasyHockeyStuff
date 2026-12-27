@@ -17,13 +17,59 @@ export function onStale(listener) {
   return () => staleListeners.delete(listener);
 }
 
-async function call(method, path, { league, body, query } = {}) {
-  const params = new URLSearchParams(query || {});
-  if (league) params.set('league', league);
-  const qs = params.toString();
+// The last answer to every question asked since the app was opened, by its address (so by league,
+// week and day too), for a screen to show at once while it asks again (step 1 of the design
+// canvas's Loading states page). In memory only: gone with the page, and with forgetAnswers().
+const KEEP_ANSWERS = 80;                      // the oldest goes first: a player's page is 15 kB
+const KEEP_MS = 3 * 3600 * 1000;              // older than this is another day's: not worth a flash
+const LIVE_KEEP_MS = 60 * 1000;               // a live score older than this misleads
+const answers = new Map();
+let generation = 0;                           // an answer asked for before a forget is not kept after it
+let addressing = false;                       // a call only says its address, asks nothing
+function addressOf(ask) {
+  addressing = true;
+  try { return ask(); } finally { addressing = false; }
+}
+function keep(address, data) {
+  answers.delete(address);
+  answers.set(address, { data, at: Date.now() });
+  if (answers.size > KEEP_ANSWERS) answers.delete(answers.keys().next().value);
+}
+// All of them, or those whose address `which` says yes to.
+export function forgetAnswers(which = () => true) {
+  for (const address of [...answers.keys()]) if (which(address)) answers.delete(address);
+  generation += 1;
+}
+// `data` stands as the answer to `ask`: a change's own reply says what the screen now shows.
+export const remember = (ask, data) => keep(addressOf(ask), data);
+
+// What `ask` (() => api.roster(league), say) answered last, or null. `live(data)`: whether it shows
+// a game under way.
+export function recall(ask, live = () => false) {
+  const hit = answers.get(addressOf(ask));
+  if (!hit) return null;
+  const age = Date.now() - hit.at;
+  return age > KEEP_MS || (age > LIVE_KEEP_MS && live(hit.data)) ? null : hit.data;
+}
+
+function call(method, path, options = {}) {
+  const params = new URLSearchParams(options.query || {});
+  if (options.league) params.set('league', options.league);
+  const query = params.toString();
+  const address = path + (query ? `?${query}` : '');
+  if (addressing) return address;
+  if (method !== 'GET') return request(method, address, options);
+  const asked = generation;
+  return request(method, address, options).then((data) => {
+    if (asked === generation) keep(address, data);
+    return data;
+  });
+}
+
+async function request(method, address, { body }) {
   let response;
   try {
-    response = await fetch(path + (qs ? `?${qs}` : ''), {
+    response = await fetch(address, {
       method,
       headers: body === undefined ? {} : { 'Content-Type': 'application/json' },
       body: body === undefined ? undefined : JSON.stringify(body),
