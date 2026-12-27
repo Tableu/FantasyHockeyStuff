@@ -404,7 +404,7 @@ function Head({ data, onBack, wide, from }) {
   const status = word && word.status && word.status !== 'ACTIVE' ? word.status : null;
   const who = p && html`<div class="pl-who">
     <${Photo} src=${p.photo} name=${p.name} size=${wide ? 76 : 64} />
-    <div class="t"><h1>${p.name}${status && html` <span class="pl-status" title=${STATUS_TITLE[status]}>${status}${word.back && word.back > data.today ? ` · back ${monthDay(word.back)}` : ''}</span>`}</h1>
+    <div class="t"><h1>${p.name}${status && html` <span class="pl-status" title=${STATUS_TITLE[status]}>${status}</span>`}</h1>
       <span class="tm">${posLabel(word && word.positions) || POSITION[p.position] || p.position} · ${team}</span>
       <span class="bio">${bio}</span></div></div>`;
   return html`<header class="pl-head" style=${`background: ${color}`}>
