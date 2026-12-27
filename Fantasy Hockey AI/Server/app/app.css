@@ -448,8 +448,7 @@ table.list tr.tint-opp td, table.list tr.tint-opp th { background: var(--tint-op
 .scoreboard .dash { color: var(--faint-line); margin: 0 8px; }
 .scoreboard .st { display: flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 600; color: var(--text-3); }
 table.list.box th[scope="row"] { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-table.list.box th.n { width: 26px; }
-table.list.box th.n:nth-child(4), table.list.box th.n:nth-child(5), table.list.box th.n:nth-child(6) { width: 38px; }
+table.list.box th.n { width: 38px; }
 table.list.box th.n:nth-last-child(2) { width: 50px; }
 table.list.box th.n:last-child { width: 62px; }   /* FP: room for "-10.40" */
 table.list.box td.strong { font-weight: 600; }

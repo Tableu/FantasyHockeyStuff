@@ -478,6 +478,8 @@ function skaterCell(p, key) {
   return p[key] ?? '';
 }
 
+const DECISIONS = { W: 'W', L: 'L', O: 'OTL' };     // the NHL's letter for the goalie of record
+
 function Box({ game, league }) {
   // No league (game.fantasy false): no FP column, no owners' key; sorted by ice time.
   const fantasy = game.fantasy !== false;
@@ -503,13 +505,14 @@ function Box({ game, league }) {
       </tr>`)}</tbody>
     </table></div>
     <table class="list fixed box">
-      <thead><tr><th scope="col">Goalie</th><th scope="col" class="n">SA</th><th scope="col" class="n">SV</th><th scope="col" class="n">GA</th><th scope="col" class="n">SV%</th>${fantasy && html`<th scope="col" class="n">FP</th>`}</tr></thead>
+      <thead><tr><th scope="col">Goalie</th><th scope="col" class="n" title="Decision, once the game is final: win, loss or overtime loss">Dec</th><th scope="col" class="n">SA</th><th scope="col" class="n">SV</th><th scope="col" class="n">GA</th><th scope="col" class="n">SV%</th>${fantasy && html`<th scope="col" class="n">FP</th>`}</tr></thead>
       <tbody>${goalies.length ? goalies.map((p) => html`<tr class=${p.owner ? `tint-${p.owner}` : ''}>
-        <th scope="row"><${PlayerName} id=${p.id} name=${p.name} positions="G" />${p.decision ? html` <span class="meta">${p.decision}</span>` : ''}</th>
+        <th scope="row"><${PlayerName} id=${p.id} name=${p.name} positions="G" /></th>
+        <td class="n">${DECISIONS[p.decision] || ''}</td>
         <td class="n">${p.shots_against}</td><td class="n">${p.saves}</td><td class="n">${p.goals_against}</td>
         <td class="n">${p.shots_against ? (p.saves / p.shots_against).toFixed(3).replace(/^0/, '') : ''}</td>
         ${fantasy && html`<td class="n strong">${f2(p.fantasy)}</td>`}</tr>`)
-        : html`<tr><td colspan=${fantasy ? 6 : 5} class="dim">Not in yet.</td></tr>`}</tbody>
+        : html`<tr><td colspan=${fantasy ? 7 : 6} class="dim">Not in yet.</td></tr>`}</tbody>
     </table>
     <p class="foot">${fantasy ? "FP under your league's scoring. " : ''}Tap a column header to sort.</p>`;
 }
