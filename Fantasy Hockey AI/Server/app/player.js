@@ -7,7 +7,8 @@
 import { html, useState, useEffect } from './vendor/htm-preact-3.1.1.mjs';
 import { api } from './api.js';
 import { useAnswer, useEscape } from './layout.js';
-import { store, TEAMS, TeamLink, Photo, posLabel, Switch, Toggle, PageTabs, PageHead, SpanHead, Strip, StatGrid, StatBox, WeekStrip, monthDay, Loading, Problem } from './ui.js';
+import { store, TEAMS, TeamLink, Photo, posLabel, Switch, Toggle, PageTabs, PageHead, SpanHead, Strip, StatGrid, StatBox, WeekStrip, monthDay, Problem } from './ui.js';
+import { PageShape, headShape } from './shapes.js';
 
 // ---------- numbers ----------
 
@@ -338,7 +339,12 @@ function ageOn(born, today) {
   return y - by - (m < bm || (m === bm && d < bd) ? 1 : 0);
 }
 
-function Head({ data, onBack, wide, from }) {
+// What the page shows before it knows him (shapes.js): a skater, as most are.
+const overviewShape = (fantasy) => ({ strip: fantasy && [['FP', ''], ['FP/g', ''], ['xFP/g', 'expected'], ['ROS', 'projected']],
+  stats: ['GP', 'G', 'A', 'PTS', 'PPP', 'SHP', 'SOG', 'HIT', 'BLK', 'TOI', 'PIM'] });
+const GROUPS_HELD = SKATER_GROUPS.map(([title, note, across, onPhone, stats]) => [title, note, across, onPhone, stats.map((s) => ADVANCED[s][0])]);
+
+function Head({ data, failed, onBack, wide, from }) {
   const p = data && data.player;
   const word = data && data.fantasy;
   const owner = word && word.owner;
@@ -348,6 +354,7 @@ function Head({ data, onBack, wide, from }) {
     p.shoots && `${data.goalie ? 'Catches' : 'Shoots'} ${p.shoots}`].filter(Boolean).join(' · ');
   // An answer saved before the server sent his status itself has only the plan's.
   const status = p && ('status' in p ? p.status : word && word.status !== 'ACTIVE' && word.status);
+  if (!p && !failed) return html`<${PageHead} wide=${wide} onBack=${onBack} from=${from} color=${color} ...${headShape(wide ? 76 : 64)} />`;
   return html`<${PageHead} wide=${wide} onBack=${onBack} from=${from} color=${color} title=${p && p.name} status=${status}
     badge=${p && html`<${Photo} src=${p.photo} name=${p.name} size=${wide ? 76 : 64} />`}
     line=${p && html`${posLabel(word && word.positions) || posLabel(p.position)} · <${TeamLink} abbr=${p.team}>${team}</${TeamLink}>`} small=${bio}
@@ -400,9 +407,9 @@ export function PlayerPage({ league, id, version, wide, from, onBack, nav, cover
     : shown === 'advanced' ? html`<${Advanced} data=${data} wide=${wide} span=${span} setSpan=${setSpan} />`
       : shown === 'log' ? html`<${GameLog} data=${data} />` : html`<${Career} data=${data} />`);
   const body = error ? html`<${Problem}>${error.status === 404 ? 'No such player.' : error.message}</${Problem}>`
-    : !data ? html`<${Loading} />` : null;
+    : !data ? html`<${PageShape} wide=${wide} shown=${shown} tabs=${tabs} overview=${overviewShape(!!league)} groups=${GROUPS_HELD} />` : null;
   return html`<div class=${`pl-page ${wide ? 'wide' : ''}`} role="dialog" inert=${covered} aria-label=${data ? data.player.name : 'Player'}>
-    <${Head} data=${data} onBack=${onBack} wide=${wide} from=${from} />
+    <${Head} data=${data} failed=${!!error} onBack=${onBack} wide=${wide} from=${from} />
     ${wide ? body || html`<div class="pl-cols">
         <div class="pl-left"><${Overview} data=${data} live=${live} /></div>
         <div class="pl-right">${bar}<div class="pl-body" key=${shown}>${section}</div></div>

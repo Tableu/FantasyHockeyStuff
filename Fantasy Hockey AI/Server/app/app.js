@@ -13,7 +13,8 @@ import { Games, Game } from './games.js';
 import { Matchup } from './matchup.js';
 import { PlayerPage } from './player.js';
 import { TeamPage } from './team.js';
-import { store, teamPlace, Loading, Problem, ThemeSwitch } from './ui.js';
+import { store, teamPlace, Problem, ThemeSwitch } from './ui.js';
+import { TabShape, LogShape, MoreShape } from './shapes.js';
 import { useWide, useEscape, REFRESH_EVENT } from './layout.js';
 
 const TABS = [
@@ -295,7 +296,7 @@ function RefreshLog({ version }) {
     api.job(job.id, 0).then((got) => setLines((all) => ({ ...all, [job.id]: got.lines }))).catch((e) => setError(e.message));
   };
   if (error) return html`<div class="error">${error}</div>`;
-  if (!jobs) return html`<${Loading} />`;
+  if (!jobs) return html`<${LogShape} />`;
   if (!jobs.length) return html`<div class="empty">No refresh since the server started.</div>`;
   return html`<div>${jobs.map((job) => {
     const secs = job.finished ? Math.round((new Date(job.finished) - new Date(job.started)) / 1000) : null;
@@ -422,7 +423,7 @@ function MoreNoLeague({ status, onAdd }) {
 }
 
 function More({ status, league, onLeague, version, onLogout, onRefresh, running, onAdd, onRemove }) {
-  if (!status) return html`<${Loading} />`;
+  if (!status) return html`<${MoreShape} />`;
   if (!(status.features ? status.features.fantasy : status.league)) return html`<${MoreNoLeague} status=${status} onAdd=${onAdd} />`;
   const teams = status.teams || {};
   const last = status.last || {};
@@ -517,6 +518,9 @@ function App() {
   const fantasy = !!(status && (status.features ? status.features.fantasy : status.league));
   const tab = !status ? route.tab : (!route.tab || (!fantasy && FANTASY_TABS.has(route.tab)))
     ? (fantasy ? 'roster' : 'games') : route.tab;
+
+  // Before the first status: the tab asked for, or the one this browser opens on.
+  const opening = route.game ? 'games' : route.tab || (league ? 'roster' : 'games');
 
   // Only the newest request's answer is shown: a poll for the league just left can come back
   // after the switch, and would put its day and freshness under the new league's name.
@@ -667,7 +671,7 @@ function App() {
         ${error && !savedAt && html`<${Problem}>${error}</${Problem}>`}
         <main class=${`screen ${fill ? 'fill' : ''}`} ref=${screen}>
           <${Guard} key=${`${league}/${games ? 'games' : tab}`}>
-          ${!status ? html`<${Loading} />`
+          ${!status ? html`<${TabShape} tab=${opening} wide=${wide} />`
             : games ? html`<${Games} league=${league} version=${version} wide selected=${route.game || null} view=${route.view || 'summary'} />`
               : tab === 'more' ? html`<${More} status=${status} league=${league} onLeague=${chooseLeague} version=${version} onLogout=${logout} onRefresh=${refresh} running=${running} onAdd=${openAdd} onRemove=${remove} />`
                 : tab === 'players' ? html`<${Players} league=${league} version=${version} wide />`
@@ -704,7 +708,7 @@ function App() {
       ${pull > 0 && html`<div class="pull" style=${`height: ${pull}px`} aria-hidden="true">
         <span>${pull >= PULL_PX ? 'Release to refresh' : 'Pull to refresh'}</span></div>`}
       <${Guard} key=${`${league}/${tab}`}>
-      ${!status ? html`<${Loading} />`
+      ${!status ? html`<${TabShape} tab=${opening} wide=${wide} />`
         : tab === 'more'
         ? html`<${More} status=${status} league=${league} onLeague=${chooseLeague} version=${version} onLogout=${logout} onRefresh=${refresh} running=${running} onAdd=${openAdd} onRemove=${remove} />`
         : tab === 'roster' && league
@@ -715,7 +719,7 @@ function App() {
               ? html`<${Plan} league=${league} version=${version} />`
               : tab === 'matchup' && league
                 ? html`<${Matchup} league=${league} version=${version} />`
-                : html`<${Loading} />`}
+                : html`<${TabShape} tab=${tab} />`}
     </${Guard}></main>
     ${tabs}
   </div>${page(tabs)}`;

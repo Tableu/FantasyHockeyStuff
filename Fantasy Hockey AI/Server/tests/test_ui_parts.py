@@ -22,7 +22,7 @@ OWN_COPIES = {
     r"aria-sort=": "SortHead",
     r"class=\"pl-(head|box|day)\b|class=\$\{`pl-(box|day)": "PageHead, StatBox or DayBox",
     r"class=\"[^\"]*\bpoints\b": "Points",
-    r"Loading…": "Loading",
+    r"Loading…": "Busy, or a shape from shapes.js",
     r"^const store = ": "store",
 }
 

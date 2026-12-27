@@ -65,6 +65,7 @@
   --banner: #102038;               /* today's moves */
   --banner-rule: #22385A;
   --count-zero: #26334D;
+  --shape: #1E2A3E;           /* a grey shape while loading */
   --scrim: rgba(4, 7, 13, .6);     /* over the screen behind a sheet */
   --shadow: rgba(0, 0, 0, .5);
   --sans: 'IBM Plex Sans Condensed', system-ui, sans-serif;
@@ -141,6 +142,7 @@
   --banner: #EAF3FD;
   --banner-rule: #C4D9F0;
   --count-zero: #D5DDE8;
+  --shape: #DFE5EE;
   --scrim: rgba(20, 30, 48, .45);
   --shadow: rgba(20, 30, 48, .22);
   color-scheme: light;
@@ -1078,3 +1080,16 @@ table.pl-table.games tr.open { cursor: pointer; }
   a.pl-day:hover { border-color: var(--text-3); }
   table.pl-table.games .stick a:hover { text-decoration: underline; }
 }
+
+/* Loading (shapes.js): grey shapes where the content will land, shown once 0.15 s have passed and
+   pulsing until it comes. A shape is lower than its line of text, so the line keeps its height. */
+.sh { display: inline-block; height: .78em; max-width: 100%; border-radius: 3px; background: var(--shape); vertical-align: middle; }
+.photo.sh, .logo-img.sh { border-radius: 50%; border-color: transparent; background: var(--shape); }
+.logo-img.sh { height: 26px; }
+.logo-img.big.sh { height: 44px; }
+.pl-head .sh { background: rgba(255, 255, 255, .28); }
+.late { animation: late .15s .15s both, pulse 1.6s .3s ease-in-out infinite; }
+.hold.col, .hold.fill { flex: 1; min-height: 0; display: flex; flex-direction: column; height: 100%; }
+@keyframes late { from { opacity: 0; } to { opacity: 1; } }
+@keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: .55; } }
+@media (prefers-reduced-motion: reduce) { .late { animation: late .01s .15s both; } }

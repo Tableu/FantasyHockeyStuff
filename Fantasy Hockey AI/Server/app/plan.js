@@ -12,7 +12,8 @@
 import { html, useState, useEffect, useRef } from './vendor/htm-preact-3.1.1.mjs';
 import { api, recall, remember, forgetAnswers } from './api.js';
 import { useEscape, NoPlan, askRefresh } from './layout.js';
-import { store, PlayerLink, PlayerName, InjuryTag, isHurt, posLabel, Switch, Loading, Problem } from './ui.js';
+import { store, PlayerLink, PlayerName, InjuryTag, isHurt, posLabel, Switch, Problem } from './ui.js';
+import { PlanShape, RowsShape } from './shapes.js';
 
 const TEAM = /\s*\(([A-Z]{2,3})\)\s*$/;
 const TAGS = {
@@ -152,7 +153,7 @@ function Sheet({ league, week, sheet, onClose, onDone, docked }) {
         <div class="filters"><span>Position</span>
           <${Switch} label="Position filter" options=${['All', ...list.positions].map((q) => [q, q])} value=${filter} onPick=${setFilter} /></div>`}
       <div class="adds">
-        ${!list ? html`<${Loading} />` : !shown.length
+        ${!list ? !error && html`<${RowsShape} />` : !shown.length
           ? html`<p class="foot">${list.dropped_by
             ? `${short(list.occupant_name)} is already dropped on ${dayTitle(list.dropped_by.day)} for ${short(list.dropped_by.add_name)}: take that pick out to swap him out here.`
             : list.moves_full ? "Your picks use up the week's moves left: take one out to add here."
@@ -172,7 +173,7 @@ function Sheet({ league, week, sheet, onClose, onDone, docked }) {
       <div class="drops">
         <div class="drops-head">${sel ? html`Drop for <${PlayerLink} id=${sel.player_id} cls="named">${short(sel.player)}</${PlayerLink}> <span>· week gain with each</span>` : 'Pick a player for his drops'}</div>
         <div role="radiogroup" aria-label="Drop" class="drop-list">
-          ${sel && !drops && html`<p class="foot">…</p>`}
+          ${sel && !drops && html`<${RowsShape} n=${4} />`}
           ${drops && !drops.drops.length && html`<p class="foot">No drop fits: no moves left — take a pick out.</p>`}
           ${drops && drops.drops.map((d) => html`
             <button type="button" role="radio" aria-checked=${d.player_id === drop} onClick=${() => setDrop(d.player_id)}>
@@ -269,7 +270,7 @@ export function Plan({ league, version, wide }) {
         ? html`${banner}<div class="empty">${error.message}</div>`
         : html`<${Problem}>${error.message}</${Problem}>`;
   }
-  if (!data) return html`<${Loading} />`;
+  if (!data) return html`<${PlanShape} wide=${wide} />`;
   const shown = data.shown;          // the plan drawn, or null: your picks
   const left = data.moves_left - data.used;
   const note = data.picks

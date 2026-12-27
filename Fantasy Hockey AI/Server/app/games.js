@@ -10,7 +10,8 @@
 import { html, useState, useEffect, useRef } from './vendor/htm-preact-3.1.1.mjs';
 import { api, recall } from './api.js';
 import { useEscape, DayPicker, dateOf } from './layout.js';
-import { store, Photo, PlayerLink, PlayerName, TeamLink, Logo, Switch, PageTabs, SortHead, Loading, Problem } from './ui.js';
+import { store, Photo, PlayerLink, PlayerName, TeamLink, Logo, Switch, PageTabs, SortHead, Problem, Sh } from './ui.js';
+import { DayShape, GameCardsShape, FeedShape, ScoreboardShape, GameShape, LinesShape } from './shapes.js';
 
 const LIVE = new Set(['LIVE', 'CRIT']);
 // OVER: the NHL's word between the last horn and the official Final -- over, its score shown.
@@ -227,7 +228,7 @@ function useFeedDrag(open, onToggle) {
 // only goals arriving after it drop in).
 const goalKey = (g) => `${g.game_id}|${g.period}|${g.time}|${g.team}`;
 
-function GoalFeed({ goals, open: opened, onToggle, rail, now }) {
+function GoalFeed({ goals, waiting, open: opened, onToggle, rail, now }) {
   const [filter, setFilter] = useState('all');
   const seen = useRef(null);
   if (goals) {
@@ -239,7 +240,7 @@ function GoalFeed({ goals, open: opened, onToggle, rail, now }) {
   const dragging = !rail && height !== null;
   const open = rail || opened || dragging;
   useEscape(!rail && opened, onToggle);
-  if (!goals) return null;
+  if (!goals) return waiting ? html`<${FeedShape} rail=${rail} />` : null;
   // No league (goals.fantasy false): the goals alone -- no points, no filter, no tints' key.
   const fantasy = goals.fantasy !== false;
   const title = fantasy
@@ -345,38 +346,41 @@ export function Games({ league, version, wide, selected, view }) {
   const count = games ? `${games.games.length} game${games.games.length === 1 ? '' : 's'}` : '';
   const picker = week && html`<${DayPicker} week=${week} day=${day} onDay=${pick}
     right=${(d) => [d.games === null ? '' : `${d.games} game${d.games === 1 ? '' : 's'}`, 'dim']} />`;
+  // How many cards to hold the place of: the week's calendar knows the day's games.
+  const inWeek = week && week.find((d) => (today ? d.state === 'today' : d.date === day));
+  const expected = inWeek ? inWeek.games : null;
   const none = today ? 'No NHL games today.' : 'No NHL games that day.';
   if (wide) {
     // A game card keeps the view the open game shows, so moving between games stays on Box (say).
     return html`<div class=${`games-wide ${selected ? 'picked' : ''}`}>
       <section class="games-list" aria-label="Today's games">
         <header class="screen-head">
-          ${picker || html`<span class="h">Games <span class="dim">${dayLabel()}</span></span>`}
+          ${picker || html`<${DayShape} day=${day} />`}
           ${live ? html`<span class="live-tag"><span class="dot"></span>Live · 5s</span>` : html`<span class="dim games-count">${count}</span>`}
         </header>
         ${error && html`<${Problem}>${error}</${Problem}>`}
-        ${!games ? html`<${Loading} />` : !games.games.length ? html`<div class="empty">${none}</div>`
+        ${!games ? !error && html`<${GameCardsShape} n=${expected} />` : !games.games.length ? html`<div class="empty">${none}</div>`
           : html`<div class="game-grid">${games.games.map((g) => card(g, `#/game/${g.id}/${view || 'summary'}`, g.id === selected, now, goalOf(g.id, now)))}</div>`}
       </section>
       <section class="game-pane" aria-label="Game">
         ${selected ? html`<${Game} key=${selected} league=${league} gameId=${selected} view=${view} embedded />`
           : html`<div class="empty">Choose a game for its summary, box score, plays and lines.</div>`}
       </section>
-      ${today && html`<${GoalFeed} goals=${goals} rail now=${now} />`}
+      ${today && html`<${GoalFeed} goals=${goals} waiting=${!error} rail now=${now} />`}
     </div>`;
   }
   // The phone: the app's header (the team selector) is above it; the day picker and the day's count.
   return html`
-    <div class="games-bar">${picker}<span class="dim">${count}</span></div>
+    <div class="games-bar">${picker || html`<${DayShape} day=${day} />`}<span class="dim">${count}</span></div>
     <main class=${`screen games-screen ${today ? '' : 'no-feed'}`}>
       ${error && html`<${Problem}>${error}</${Problem}>`}
-      ${!games ? html`<${Loading} />` : !games.games.length ? html`<div class="empty">${none}</div>` : html`
+      ${!games ? !error && html`<${GameCardsShape} n=${expected} />` : !games.games.length ? html`<div class="empty">${none}</div>` : html`
       <div class="game-grid">
         ${games.games.map((g) => card(g, `#/game/${g.id}/summary`, false, now, goalOf(g.id, now)))}
       </div>
       <p class="foot">Tap a game for its summary.</p>`}
     </main>
-    ${today && html`<${GoalFeed} goals=${goals} open=${open} onToggle=${() => setOpen(!open)} now=${now} />`}`;
+    ${today && html`<${GoalFeed} goals=${goals} waiting=${!error} open=${open} onToggle=${() => setOpen(!open)} now=${now} />`}`;
 }
 
 // ---------- one game ----------
@@ -593,7 +597,7 @@ function Lines({ gameId, league, live, fantasy }) {
     try { const got = await api.lines(league, gameId); setData(got); setError(null); return got; } catch (e) { setError(e.message); throw e; }
   }, [league, gameId], () => live);
   if (error) return html`<${Problem}>${error}</${Problem}>`;
-  if (!data) return html`<${Loading} />`;
+  if (!data) return html`<${LinesShape} />`;
   if (!data.teams || !data.teams.length) return html`<div class="empty">No lines yet: the time-on-ice reports start with the game.</div>`;
   const t = data.teams[Math.min(team, data.teams.length - 1)];
   const w = t.windows[win];
@@ -643,10 +647,11 @@ export function Game({ league, gameId, view, embedded, onView, onBack, from }) {
   return html`
     ${!embedded && html`<header class="game-head">
       <a href="#/games" class=${`back ${from ? 'named' : ''}`} aria-label=${`Back to ${from || 'games'}`} onClick=${onBack && ((e) => { e.preventDefault(); onBack(); })}><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"></path></svg>${from}</a>
-      <span class="dim">${dayLabel(game && game.date)}${game ? ` · ${game.away.abbrev} @ ${game.home.abbrev}` : ''}</span>
+      <span class="dim">${game ? `${dayLabel(game.date)} · ${game.away.abbrev} @ ${game.home.abbrev}` : !error && html`<span class="late"><${Sh} w=${130} /></span>`}</span>
       <span></span>
     </header>`}
     ${error && html`<${Problem}>${error}</${Problem}>`}
+    ${!game && !error && html`<${ScoreboardShape} />`}
     ${game && html`<section class="scoreboard" aria-label="Score">
       ${goal && html`<span class="goal-flash" aria-hidden="true"></span>`}
       <div class="side"><${TeamLink} abbr=${game.away.abbrev}><${Logo} abbr=${game.away.abbrev} big /></${TeamLink}><span class="nm"><span class="ab"><span class=${lead === 'home' ? 'dim2' : ''}><${TeamLink} abbr=${game.away.abbrev} /></span><${SituationTag} g=${game} team=${game.away.abbrev} now=${now} /></span><span class="meta">Away</span></span></div>
@@ -657,7 +662,7 @@ export function Game({ league, gameId, view, embedded, onView, onBack, from }) {
     </section>`}
     <${PageTabs} label="Game views" tabs=${VIEWS} value=${view} onPick=${onView} href=${onView ? null : (id) => `#/game/${gameId}/${id}`} />
     <main class="screen" key=${view}>
-      ${!game ? (!error && html`<${Loading} />`)
+      ${!game ? !error && html`<${GameShape} view=${view} fantasy=${!!league} />`
         : view === 'box' ? html`<${Box} game=${game} league=${league} />`
           : view === 'plays' ? html`<${Plays} game=${game} />`
             : view === 'lines' ? html`<${Lines} gameId=${gameId} league=${league} live=${live} fantasy=${game.fantasy !== false} />`

@@ -9,7 +9,8 @@
 import { html, useState, useEffect } from './vendor/htm-preact-3.1.1.mjs';
 import { api, recall } from './api.js';
 import { DayPicker, dayName, shortDay } from './layout.js';
-import { store, Photo, PlayerLink, InjuryTag, Points, posLabel, fullName, Switch, Toggle, Loading, Problem } from './ui.js';
+import { store, Photo, PlayerLink, InjuryTag, Points, posLabel, fullName, Switch, Toggle, Problem } from './ui.js';
+import { MatchupShape, HeadToHeadShape } from './shapes.js';
 import { stateLabel } from './games.js';
 
 const STARTED = new Set(['LIVE', 'CRIT', 'OVER', 'OFF', 'FINAL']);
@@ -104,7 +105,7 @@ export function Matchup({ league, version, wide }) {
   }, [league, version]);
 
   if (error && !data) return html`<div class=${error.status === 409 ? 'empty' : 'error'} role="alert">${error.message}</div>`;
-  if (!data) return html`<${Loading} />`;
+  if (!data) return html`<${MatchupShape} view=${view} />`;
   if (!data.available) return html`<div class="empty">${data.reason}</div>`;
   const { you, opp } = data;
   const lead = you.points - (opp ? opp.points : 0);
@@ -154,7 +155,7 @@ export function Matchup({ league, version, wide }) {
       ${pwin === null && html`<div class="ws-foot"><span class="dim">lead ${sg(lead)}</span><span class="dim">No P(win) yet: refresh for this week's plan.</span></div>`}
     </section>`;
   if (view === 'players') {
-    return html`${scoreHead}${bar}${h2h ? html`<${HeadToHead} h2h=${h2h} day=${day} wide=${wide} />` : html`<${Loading} />`}`;
+    return html`${scoreHead}${bar}${h2h ? html`<${HeadToHead} h2h=${h2h} day=${day} wide=${wide} />` : html`<${HeadToHeadShape} />`}`;
   }
   return html`${scoreHead}${bar}<div class="two-col">
     <div class="two-main">

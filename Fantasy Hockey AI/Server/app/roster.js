@@ -5,7 +5,8 @@
 import { html, useState } from './vendor/htm-preact-3.1.1.mjs';
 import { api } from './api.js';
 import { NoPlan, useAnswer } from './layout.js';
-import { store, Photo, PlayerName, SortHead, Toggle, fullName, Loading, Problem } from './ui.js';
+import { store, Photo, PlayerName, SortHead, Toggle, fullName, Problem } from './ui.js';
+import { RosterShape } from './shapes.js';
 
 const f2 = (x) => (x === null || x === undefined ? '' : Number(x).toFixed(2));
 
@@ -112,7 +113,7 @@ export function Roster({ league, version, wide }) {
       ? html`<${NoPlan} />`
       : html`<${Problem}>${error.message}</${Problem}>`;
   }
-  if (!data) return html`<${Loading} />`;
+  if (!data) return html`<${RosterShape} />`;
   // The whole roster in two groups, as the design, so a sort ranks everyone you hold.
   const all = data.groups.flatMap((g) => g.rows);
   const groups = [{ name: 'Skaters', goalie: false, rows: all.filter((r) => !r.goalie) },

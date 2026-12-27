@@ -8,7 +8,8 @@ import { html, useState, useEffect, useRef } from './vendor/htm-preact-3.1.1.mjs
 import { api } from './api.js';
 import { useAnswer, useEscape, dateOf, replaceHash } from './layout.js';
 import { TEAMS, teamPlace, displayNames, TeamLink, Logo, PlayerName, PlayerCard, Owner, Switch, PageTabs, PageHead, SpanHead, Strip, StatGrid,
-  StatBox, DayBox, WeekStrip, SortHead, monthDay, Loading, Problem } from './ui.js';
+  StatBox, DayBox, WeekStrip, SortHead, monthDay, Problem } from './ui.js';
+import { PageShape, headLines } from './shapes.js';
 import { Game } from './games.js';
 
 const DASH = '—';
@@ -301,14 +302,19 @@ function Calendar({ data, season, month, setMonth }) {
 
 const TABS = [['overview', 'Overview'], ['advanced', 'Advanced'], ['lines', 'Lines'], ['players', 'Players'], ['games', 'Games']];
 
-function Head({ data, team, wide, onBack, from }) {
+// What the page shows before its numbers come (shapes.js).
+const overviewShape = (fantasy, place) => ({ strip: [['Points', ''], ['Last 10', ''], ['Home', ''], ['Road', '']],
+  stats: SEASON_STATS.map((s) => SHORT[s] || STATS[s][0]), boxes: fantasy && [`Facing ${place}`, FACING.map(([, label]) => label)] });
+const GROUPS_HELD = GROUPS.map(([title, note, across, onPhone, stats]) => [title, note, across, onPhone, stats.map((s) => STATS[s][0])]);
+
+function Head({ data, failed, team, wide, onBack, from }) {
   const [name, color] = TEAMS[team] || [team, '#26334D'];
   const place = data && data.standing, next = data && data.upcoming[0];
   const streak = place && place.streak && `${{ W: 'won', L: 'lost', OT: 'lost in OT' }[place.streak] || place.streak} ${place.streak_count}`;
   return html`<${PageHead} wide=${wide} onBack=${onBack} from=${from} color=${color} title=${name}
     badge=${html`<span class="pl-logo"><${Logo} abbr=${team} big /></span>`}
-    line=${data && [record(data.record.all), `${2 * data.record.all[0] + data.record.all[2]} points`, streak].filter(Boolean).join(' · ')}
-    small=${place && [`${ordinal(place.division_place)} in ${place.division}`, `${ordinal(place.league_place)} in NHL`].join(' · ')}
+    line=${!data ? !failed && headLines.line : [record(data.record.all), `${2 * data.record.all[0] + data.record.all[2]} points`, streak].filter(Boolean).join(' · ')}
+    small=${!data ? !failed && headLines.small : place && [`${ordinal(place.division_place)} in ${place.division}`, `${ordinal(place.league_place)} in NHL`].join(' · ')}
     side=${next && ['Next game', `${vs(next)} · ${dateOf(next.date).toLocaleDateString('en-US', { weekday: 'short' })}${next.start_utc ? ` ${clockTime(next.start_utc)}` : ''}`]} />`;
 }
 
@@ -340,11 +346,11 @@ export function TeamPage({ league, team, game, view, version, wide, from, onBack
         : shown === 'players' ? html`<${Players} data=${data} wide=${wide} kind=${kind} setKind=${setKind} sorts=${sorts}
             setSort=${(k, s) => setSorts({ ...sorts, [k]: s })} />`
           : html`<${Games} data=${data} wide=${wide} look=${look} setLook=${(change) => setLook({ ...look, ...change })} />`);
-  const body = error ? html`<${Problem}>${error.status === 404 ? 'No such team.' : error.message}</${Problem}>` : !data ? html`<${Loading} />` : null;
+  const body = error ? html`<${Problem}>${error.status === 404 ? 'No such team.' : error.message}</${Problem}>` : !data ? html`<${PageShape} wide=${wide} shown=${shown} tabs=${tabs} overview=${overviewShape(!!league, place)} groups=${GROUPS_HELD} />` : null;
   const opened = game && html`<${Game} key=${game} league=${league} gameId=${game} view=${view} embedded=${wide} from=${place} onBack=${closeGame}
     onView=${(v) => replaceHash(gameHref(team, game, v))} />`;
   return html`<div class=${`pl-page ${wide ? 'wide' : ''}`} role="dialog" inert=${covered} aria-label=${(TEAMS[team] || [team])[0]}>
-    <${Head} data=${data} team=${team} onBack=${onBack} wide=${wide} from=${from} />
+    <${Head} data=${data} failed=${!!error} team=${team} onBack=${onBack} wide=${wide} from=${from} />
     ${wide ? body || html`<div class="pl-cols">
         <div class="pl-left"><${Overview} data=${data} /></div>
         <div class="pl-right">${bar}

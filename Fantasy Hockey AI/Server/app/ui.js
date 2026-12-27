@@ -212,7 +212,17 @@ export function Points({ real, proj, tone = '' }) {
 
 // ---------- messages ----------
 
-export const Loading = () => html`<div class="empty">Loading…</div>`;
+// A grey shape in the place of text or a picture still on its way (shapes.js draws the screens of them).
+// With `h` a block of that height; without, a bar in a line of text, which keeps the text's height
+// (the zero-width space) wherever it stands.
+export const Sh = ({ w, h }) => {
+  const bar = html`<span class="sh" style=${`width: ${typeof w === 'number' ? `${w}px` : w}${h ? `; height: ${h}px` : ''}`}></span>`;
+  return h ? bar : html`<span>\u200b${bar}</span>`;
+};
+export const ShPhoto = ({ size = 30 }) => html`<span class="photo sh" style=${`width: ${size}px; height: ${size}px`}></span>`;
+export const ShLogo = ({ big }) => html`<span class=${`logo-img sh ${big ? 'big' : ''}`}></span>`;
+// The same for a screen reader.
+export const Busy = () => html`<span class="sr" role="status">Loading…</span>`;
 export const Problem = ({ children }) => html`<div class="error" role="alert">${children}</div>`;
 
 // ---------- a player's or team's page ----------

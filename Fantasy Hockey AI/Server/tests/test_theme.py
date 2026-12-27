@@ -8,7 +8,7 @@ CSS = (APP / "app.css").read_text(encoding="utf-8")
 DARK, LIGHT = (dict(re.findall(r"--([\w-]+): ([^;]+);", CSS.split(start, 1)[1].split("\n}", 1)[0]))
                for start in ("\n:root {", '\n:root[data-theme="light"] {'))
 # On a team's colour, the same in both; and a goal's red wash, clear in both.
-FIXED = {"#FFFFFF", "rgba(255, 255, 255, .85)", "rgba(255, 255, 255, .5)", "rgba(0, 0, 0, .45)",
+FIXED = {"#FFFFFF", "rgba(255, 255, 255, .85)", "rgba(255, 255, 255, .5)", "rgba(255, 255, 255, .28)", "rgba(0, 0, 0, .45)",
          "rgba(255, 90, 95, .12)", "rgba(255, 90, 95, .35)"}
 PAIRS = [(text, ground) for ground in ("ground", "ground-2", "ground-3") for text in
          ("text", "text-2", "text-3", "text-soft", "you", "you-2", "opp", "warn", "bad", "good")] + [

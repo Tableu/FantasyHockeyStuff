@@ -8,7 +8,8 @@
 import { html, useState, useEffect } from './vendor/htm-preact-3.1.1.mjs';
 import { api } from './api.js';
 import { NoPlan, useAnswer, useEscape } from './layout.js';
-import { store, TEAMS as TEAM_NAMES, Photo, PlayerName, Owner, SortHead, Toggle, fullName, Loading, Problem } from './ui.js';
+import { store, TEAMS as TEAM_NAMES, Photo, PlayerName, Owner, SortHead, Toggle, fullName, Problem } from './ui.js';
+import { PlayersShape } from './shapes.js';
 
 const POSITIONS = ['C', 'LW', 'RW', 'D', 'G'];
 const STATUS = { all: 'Any', fa: 'Free agent', w: 'Waivers' };
@@ -130,7 +131,7 @@ export function Players({ league, version, wide }) {
   useEscape(open, () => setOpen(false));
 
   if (error) return error.status === 404 ? html`<${NoPlan} />` : html`<${Problem}>${error.message}</${Problem}>`;
-  if (!data) return html`<${Loading} />`;
+  if (!data) return html`<${PlayersShape} wide=${wide} />`;
 
   const cols = columnsOf(data.columns);
   // A new column sorts high to low, a second tap flips it. Blanks (a goalie in a skater column)
