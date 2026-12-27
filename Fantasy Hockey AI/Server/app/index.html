@@ -5,6 +5,24 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0B111C">
 <title>Fantasy Hockey</title>
+<script>
+// Light or dark (More > Appearance, kept in this browser), before the first paint: a module would
+// flash the other one. ui.js's useTheme changes it.
+(() => {
+  const device = matchMedia('(prefers-color-scheme: light)');
+  window.showTheme = () => {
+    let choice = null;
+    try { choice = localStorage.getItem('fh.theme'); } catch (_) { /* private window */ }
+    const light = choice === 'light' || (choice === 'device' && device.matches);
+    document.documentElement.dataset.theme = light ? 'light' : 'dark';
+    document.querySelector('meta[name="theme-color"]').content = light ? '#FFFFFF' : '#0B111C';
+    dispatchEvent(new Event('fh-theme'));
+  };
+  device.addEventListener('change', window.showTheme);
+  addEventListener('storage', (e) => { if (e.key === 'fh.theme') window.showTheme(); });
+  window.showTheme();
+})();
+</script>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="stylesheet" href="app.css">

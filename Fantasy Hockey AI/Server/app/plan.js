@@ -16,7 +16,7 @@ import { store, PlayerLink, PlayerName, InjuryTag, isHurt, posLabel, Switch, Loa
 
 const TEAM = /\s*\(([A-Z]{2,3})\)\s*$/;
 const TAGS = {
-  IR: ['#26304A', '#C9D4E6'], ADD: ['#123A2C', '#7DF0C4'], CLAIM: ['#2B240E', '#F2D88A'], DROP: ['#3B1216', '#FF8A8A'],
+  IR: ['--ir-bg', '--text-soft'], ADD: ['--good-bg', '--good'], CLAIM: ['--note-bg', '--note'], DROP: ['--bad-bg', '--bad'],
 };
 const UPGRADES_SHOWN = 5;     // the banner's upgrades, best edge first, before "+N more"
 const f2 = (x) => (x === null || x === undefined ? '' : Number(x).toFixed(2));
@@ -70,7 +70,7 @@ function TodayBanner({ sugg, onTogether, busy }) {
       ${today.map((m) => {
         const [bg, fg] = tagOf(m.kind);
         return html`<div class="tb-move">
-          <span class="tag" style=${`background: ${bg}; color: ${fg}`}>${m.kind}</span>
+          <span class="tag" style=${`background: var(${bg}); color: var(${fg})`}>${m.kind}</span>
           <span>${m.add && html`<span class="good">+</span> ${short(m.add)}`}${m.add && m.drop && html` <span class="dim">for</span> `}${m.drop && (m.add ? short(m.drop) : html`<span class="bad">−</span> ${short(m.drop)}`)}</span>
           ${m.note && html`<span></span><span class="meta">${m.note}</span>`}
         </div>`;
@@ -78,7 +78,7 @@ function TodayBanner({ sugg, onTogether, busy }) {
       <div class="tb-sec">Upgrades · gain over the bar</div>
       ${!sugg.upgrades.length && html`<div class="meta">No pickups priced.</div>`}
       ${ups.map((u) => html`<div class=${`tb-up ${u.clears ? '' : 'dim'}`}>
-        <span class="who">${short(u.add)} <span class="dim">for</span> ${u.drop ? short(u.drop) : 'open spot'}${u.in_plan ? html` <span class="tag" style="background: #123A2C; color: #7DF0C4">plan</span>` : ''}</span>
+        <span class="who">${short(u.add)} <span class="dim">for</span> ${u.drop ? short(u.drop) : 'open spot'}${u.in_plan ? html` <span class="tag" style="background: var(--good-bg); color: var(--good)">plan</span>` : ''}</span>
         <span class=${`edge mono ${u.clears ? 'good' : 'dim'}`} title=${`gain ${sg(u.gain)} − bar ${f2(u.bar)}`}>edge ${sg(u.edge)}</span>
       </div>`)}
       ${sugg.upgrades.length > UPGRADES_SHOWN && html`<button type="button" class="link-btn you tb-more" onClick=${() => setAllUps(!allUps)}>

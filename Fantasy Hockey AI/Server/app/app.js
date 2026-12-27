@@ -13,7 +13,7 @@ import { Games, Game } from './games.js';
 import { Matchup } from './matchup.js';
 import { PlayerPage } from './player.js';
 import { TeamPage } from './team.js';
-import { store, teamPlace, Loading, Problem } from './ui.js';
+import { store, teamPlace, Loading, Problem, ThemeSwitch } from './ui.js';
 import { useWide, useEscape, REFRESH_EVENT } from './layout.js';
 
 const TABS = [
@@ -408,6 +408,10 @@ function MoreNoLeague({ status, onAdd }) {
       their fantasy points once it's added.</p>
     <div style="padding: 0 12px 16px"><button type="button" class="btn" onClick=${onAdd}>Add a league</button></div>
     </div>
+    <div class="more-look">
+    <h2 class="sh-sec">Appearance<span>this browser</span></h2>
+    <${ThemeSwitch} />
+    </div>
     <div class="more-server">
     <h2 class="sh-sec">Server</h2>
     <table class="kv"><tbody><tr><th scope="row">Server day</th><td>${dayLabel(status.day)}</td></tr></tbody></table>
@@ -469,6 +473,10 @@ function More({ status, league, onLeague, version, onLogout, onRefresh, running,
     <div class="more-log">
     <h2 class="sh-sec">Refresh log<span>tap one for its lines</span></h2>
     <${RefreshLog} version=${version} />
+    </div>
+    <div class="more-look">
+    <h2 class="sh-sec">Appearance<span>this browser</span></h2>
+    <${ThemeSwitch} />
     </div>
     <div class="more-server">
     <h2 class="sh-sec">Server</h2>

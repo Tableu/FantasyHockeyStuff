@@ -10,6 +10,27 @@ export const store = {
   set(key, value) { try { localStorage.setItem(key, value); } catch (_) { /* private window */ } },
 };
 
+// ---------- light and dark ----------
+
+// The choice (dark until one is made) and what is on screen now, 'light' or 'dark'; index.html
+// applies it.
+const themeNow = () => document.documentElement.dataset.theme;
+export function useTheme() {
+  const [, redraw] = useState(0);
+  useEffect(() => {
+    const changed = () => redraw((n) => n + 1);
+    addEventListener('fh-theme', changed);
+    return () => removeEventListener('fh-theme', changed);
+  }, []);
+  return themeNow();
+}
+export function ThemeSwitch() {
+  useTheme();
+  return html`<${Switch} label="Appearance" value=${store.get('fh.theme') || 'dark'}
+    options=${[['dark', 'Dark'], ['light', 'Light'], ['device', 'Match device']]}
+    onPick=${(choice) => { store.set('fh.theme', choice); window.showTheme(); }} />`;
+}
+
 // ---------- players ----------
 
 // A player's headshot (the NHL's, assets.nhle.com: the server sends its URL), a circle; his
@@ -132,17 +153,18 @@ export function TeamLink({ abbr, children }) {
   return html`<a class="tlink" href=${`#/team/${abbr}`} title=${TEAMS[abbr][0]}>${children || abbr}</a>`;
 }
 
-// A team's logo: the NHL's own, its dark-background version (assets.nhle.com, as the score feed
+// A team's logo: the NHL's own, its version for the background it is on (assets.nhle.com, as the score feed
 // links them; the service worker keeps them for offline). The abbreviation in a circle if it
 // cannot load.
-const logoUrl = (abbr) => `https://assets.nhle.com/logos/nhl/svg/${abbr}_dark.svg`;
+const logoUrl = (abbr, theme) => `https://assets.nhle.com/logos/nhl/svg/${abbr}_${theme}.svg`;
 
 export function Logo({ abbr, big }) {
+  const theme = useTheme();
   const [failed, setFailed] = useState(false);
   if (failed || !abbr) {
     return html`<span class=${`logo ${big ? 'big' : ''}`} role="img" aria-label=${`${abbr} logo`}>${abbr}</span>`;
   }
-  return html`<img class=${`logo-img ${big ? 'big' : ''}`} src=${logoUrl(abbr)} alt=${`${abbr} logo`}
+  return html`<img class=${`logo-img ${big ? 'big' : ''}`} src=${logoUrl(abbr, theme)} alt=${`${abbr} logo`}
     loading="lazy" decoding="async" onError=${() => setFailed(true)} />`;
 }
 
