@@ -7,20 +7,14 @@
 // bottom sheet; on a PC (`wide`) a panel beside the table.
 import { html, useState, useEffect } from './vendor/htm-preact-3.1.1.mjs';
 import { api } from './api.js';
-import { NoPlan, Photo, useEscape, posLabel } from './layout.js';
-import { PlayerLink } from './player.js';
+import { NoPlan, useEscape } from './layout.js';
+import { store, TEAMS as TEAM_NAMES, Photo, PlayerName, Owner, SortHead, Toggle, Loading, Problem } from './ui.js';
 
 const POSITIONS = ['C', 'LW', 'RW', 'D', 'G'];
 const STATUS = { all: 'Any', fa: 'Free agent', w: 'Waivers' };
-const TEAMS = ['ANA', 'BOS', 'BUF', 'CAR', 'CBJ', 'CGY', 'CHI', 'COL', 'DAL', 'DET', 'EDM', 'FLA', 'LAK', 'MIN', 'MTL', 'NJD',
-  'NSH', 'NYI', 'NYR', 'OTT', 'PHI', 'PIT', 'SEA', 'SJS', 'STL', 'TBL', 'TOR', 'UTA', 'VAN', 'VGK', 'WPG', 'WSH'];
-const FLAG_CLASS = { DTD: 'warn', GTD: 'warn', Q: 'warn', O: 'bad', OUT: 'bad', IR: 'bad', SUSP: 'bad' };
+const TEAMS = Object.keys(TEAM_NAMES);
+const FREE = { team: null };          // everyone listed is a free agent; only the ones on waivers say so
 const NO_FILTER = { pos: [], teams: [], status: 'all', days: [] };
-
-const store = {
-  get(key) { try { return localStorage.getItem(key); } catch (_) { return null; } },
-  set(key, value) { try { localStorage.setItem(key, value); } catch (_) { /* private window */ } },
-};
 
 const f2 = (x) => (x === null || x === undefined ? '' : Number(x).toFixed(2));
 const svPct = (s) => (s.sv_pct ? s.sv_pct.toFixed(3).replace(/^0/, '') : '');
@@ -145,8 +139,8 @@ export function Players({ league, version, wide }) {
     return () => { gone = true; };
   }, [league, version]);
 
-  if (error) return error.status === 404 ? html`<${NoPlan} />` : html`<div class="error" role="alert">${error.message}</div>`;
-  if (!data) return html`<div class="empty">Loading…</div>`;
+  if (error) return error.status === 404 ? html`<${NoPlan} />` : html`<${Problem}>${error.message}</${Problem}>`;
+  if (!data) return html`<${Loading} />`;
 
   const cols = columnsOf(data.columns);
   // A new column sorts high to low, a second tap flips it. Blanks (a goalie in a skater column)
@@ -183,28 +177,22 @@ export function Players({ league, version, wide }) {
           ${chips.map(([label, remove]) => html`<button type="button" class="fchip" onClick=${remove} aria-label=${`Remove filter ${label}`}>${label}<svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"></path></svg></button>`)}
           ${!chips.length && html`<span class="none">All teams · all positions</span>`}
         </div>
-        <button type="button" class=${`toggle ${perGame ? 'on' : ''}`} aria-pressed=${perGame}
-          title="Show the stats per game" onClick=${flipPerGame}>Per game</button>
+        <${Toggle} on=${perGame} onFlip=${flipPerGame} title="Show the stats per game">Per game</${Toggle}>
       </div>
-      <span class="fa-note">${shown.length} free agent${shown.length === 1 ? '' : 's'} · best first by <b class="you">${sortCol[1]}${sort.desc ? '' : ' (lowest first)'}</b><span class="warn"> · W</span> = on waivers</span>
+      <span class="fa-note">${shown.length} free agent${shown.length === 1 ? '' : 's'} · best first by <b class="you">${sortCol[1]}${sort.desc ? '' : ' (lowest first)'}</b></span>
     </div>
     <div class="table-scroll"><table class="roster fa">
       <tbody>
         <tr class="sub">
           <th scope="col" class="stick">Player</th>
-          ${cols.map(([key, label, cls, title]) => {
-            const on = sort.key === key;
-            return html`<th scope="col" class=${cls} title=${title || undefined} style=${key === 'fp_per_game' && !on ? 'color: var(--text)' : ''}
-              aria-sort=${on ? (sort.desc ? 'descending' : 'ascending') : undefined}>
-              <button type="button" class=${`sort ${on ? 'on' : ''}`} onClick=${() => sortBy(key)} aria-label=${`Sort by ${title || label}`}>${label}${on ? (sort.desc ? ' ▾' : ' ▴') : ''}</button></th>`;
-          })}
+          ${cols.map(([key, label, cls, title]) => html`<${SortHead} id=${key} label=${label} title=${title} cls=${cls} sort=${sort} onSort=${sortBy}
+            style=${key === 'fp_per_game' ? 'color: var(--text)' : ''} />`)}
         </tr>
         ${shown.map((r) => html`<tr>
           <th scope="row" class="stick">
-            <${Photo} src=${r.photo} name=${r.name} size=${34} />
-            <${PlayerLink} id=${r.player_id} cls="pname-txt" title=${r.player}>${r.name}</${PlayerLink}><span class="elig" title="Eligible positions">${posLabel(r.positions)}</span>
-            ${r.waivers && html` <span class="flag warn" title="On waivers: a claim, not an add">W</span>`}
-            ${r.flag && html` <span class=${`flag ${FLAG_CLASS[r.flag] || 'warn'}`}>${r.flag}</span>`}
+            <div class="pcell"><${Photo} src=${r.photo} name=${r.name} />
+              <span class="pcol"><${PlayerName} id=${r.player_id} name=${r.name} positions=${r.positions} status=${r.flag} title=${r.player} />
+                ${r.waivers && html`<${Owner} owner=${FREE} waivers />`}</span></div>
           </th>
           ${cols.map(([key, , cls]) => html`<td class=${cls} style=${key === 'fp_per_game' ? 'font-weight: 600' : ''}>${cellText(r, key, data.columns, perGame)}</td>`)}
         </tr>`)}

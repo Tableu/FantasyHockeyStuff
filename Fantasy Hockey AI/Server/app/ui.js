@@ -1,0 +1,178 @@
+// The parts every screen shares (the design canvas's Components page, plan ui-components.md): a
+// player, a team, an injury, an owner, the choice buttons, sortable headers, the page header and the
+// stat and day boxes. One of each, here: a screen says what to show, this file how it looks and what
+// a tap opens. tests/test_ui_parts.py fails when a screen draws its own.
+import { html, useState, useEffect } from './vendor/htm-preact-3.1.1.mjs';
+
+export const store = {
+  get(key) { try { return localStorage.getItem(key); } catch (_) { return null; } },
+  set(key, value) { try { localStorage.setItem(key, value); } catch (_) { /* private window */ } },
+};
+
+// ---------- players ----------
+
+// A player's headshot (the NHL's, assets.nhle.com: the server sends its URL), a circle; his
+// initials in the circle when there is none or it cannot load (one just traded may have none
+// under his new team yet). 30 px in tables, 36 on cards, 64 and 76 in a page's header.
+export function Photo({ src, name, size = 30 }) {
+  const [failed, setFailed] = useState(false);
+  useEffect(() => setFailed(false), [src]);
+  const style = `width: ${size}px; height: ${size}px`;
+  if (!src || failed) {
+    const initials = (name || '').replace(/\(.*\)/, '').split(/[\s.]+/).filter(Boolean).map((w) => w[0]).slice(0, 2).join('');
+    return html`<span class="photo none" style=${`${style}; font-size: ${Math.round(size * 0.38)}px`} aria-hidden="true">${initials}</span>`;
+  }
+  return html`<span class="photo" style=${style}><img src=${src} alt="" loading="lazy" decoding="async" onError=${() => setFailed(true)} /></span>`;
+}
+
+// Eligible positions as shown: "C/LW/RW" -> "F", "LW/RW" -> "W" (the data keeps the full list,
+// which filters and grouping split on "/"); the NHL's one letter for a wing as the league writes it.
+const POSITION = { L: 'LW', R: 'RW' };
+export function posLabel(positions) {
+  if (!positions) return positions;
+  const set = new Set(positions.split('/').map((p) => POSITION[p] || p));
+  const has = (...ps) => ps.every((p) => set.has(p));
+  if (has('C', 'LW', 'RW')) { ['C', 'LW', 'RW'].forEach((p) => set.delete(p)); return ['F', ...set].join('/'); }
+  if (has('LW', 'RW')) { set.delete('LW'); set.delete('RW'); return [...set, 'W'].join('/'); }
+  return [...set].join('/');
+}
+
+// His injury status today: red for one who won't play, amber for one who may. No return date (ours
+// are estimates). For lists about today or later -- never inside a game's own views, where today's
+// status would be wrong for a past game. Nothing when he is healthy.
+const INJURY = {
+  O: ['Out', 'bad'], OUT: ['Out', 'bad'], IR: ['Injured reserve', 'bad'], SUSP: ['Suspended', 'bad'],
+  DTD: ['Day to day', 'warn'], GTD: ['Game-time decision', 'warn'], Q: ['Questionable', 'warn'],
+};
+export const isHurt = (status) => !!status && status !== 'ACTIVE';
+export function InjuryTag({ status }) {
+  if (!isHurt(status)) return null;
+  const [title, tone] = INJURY[status] || [status, 'warn'];
+  return html`<span class=${`hurt ${tone}`} title=${title}>${status}</span>`;
+}
+
+// A player's name as a link to his page; the bare name for one without an id.
+export function PlayerLink({ id, cls = '', title, children }) {
+  if (id === null || id === undefined) return html`<span class=${cls} title=${title}>${children}</span>`;
+  return html`<a class=${`plink ${cls}`} href=${`#/player/${id}`} title=${title}>${children}</a>`;
+}
+
+// A player in a row: his name, his positions, his injury tag, always in that order; only the name
+// gives way when the space is short. No `id` where a tap means something else (the Plan's cells).
+export function PlayerName({ id, name, positions, status, title }) {
+  return html`<span class="pn"><${PlayerLink} id=${id} cls="pn-name" title=${title}>${name}</${PlayerLink}>
+    ${positions && html`<span class="pn-pos">${posLabel(positions)}</span>`}<${InjuryTag} status=${status} /></span>`;
+}
+
+// Who holds him in the league: FA, Waivers, Yours, or the fantasy team's name -- orange for this
+// week's opponent. `owner` as the player page's answer has it ({team, mine, opponent}; team null: free).
+export function Owner({ owner, waivers }) {
+  if (!owner) return null;
+  const [text, tone, title] = owner.mine ? ['Yours', 'you', 'On your team']
+    : owner.team ? [owner.team, owner.opponent ? 'opp' : 'other', owner.opponent ? `${owner.team}, your opponent this week` : owner.team]
+      : waivers ? ['Waivers', 'warn', 'On waivers: a claim, not an add'] : ['FA', 'good', 'Free agent'];
+  return html`<span class=${`owner ${tone}`} title=${title}>${text}</span>`;
+}
+
+// ---------- teams ----------
+
+// Each team's name and its colour for a page's header, dark enough for white text.
+export const TEAMS = {
+  ANA: ['Anaheim Ducks', '#A8430F'], BOS: ['Boston Bruins', '#5C4700'], BUF: ['Buffalo Sabres', '#003087'],
+  CAR: ['Carolina Hurricanes', '#A6192E'], CBJ: ['Columbus Blue Jackets', '#002654'], CGY: ['Calgary Flames', '#B01E2B'],
+  CHI: ['Chicago Blackhawks', '#B5122B'], COL: ['Colorado Avalanche', '#6F263D'], DAL: ['Dallas Stars', '#00603F'],
+  DET: ['Detroit Red Wings', '#B3152B'], EDM: ['Edmonton Oilers', '#A33E00'], FLA: ['Florida Panthers', '#9E1B32'],
+  LAK: ['Los Angeles Kings', '#3B4046'], MIN: ['Minnesota Wild', '#154734'], MTL: ['Montreal Canadiens', '#A6192E'],
+  NJD: ['New Jersey Devils', '#B3152B'], NSH: ['Nashville Predators', '#7A5200'], NYI: ['New York Islanders', '#00468B'],
+  NYR: ['New York Rangers', '#0038A8'], OTT: ['Ottawa Senators', '#B3152B'], PHI: ['Philadelphia Flyers', '#A83A00'],
+  PIT: ['Pittsburgh Penguins', '#5E4B00'], SEA: ['Seattle Kraken', '#00505C'], SJS: ['San Jose Sharks', '#006272'],
+  STL: ['St. Louis Blues', '#002F87'], TBL: ['Tampa Bay Lightning', '#00387B'], TOR: ['Toronto Maple Leafs', '#00205B'],
+  UTA: ['Utah Mammoth', '#2A5B80'], VAN: ['Vancouver Canucks', '#00563F'], VGK: ['Vegas Golden Knights', '#5E5030'],
+  WPG: ['Winnipeg Jets', '#0B2A5B'], WSH: ['Washington Capitals', '#A6192E'],
+};
+
+// A team's logo: the NHL's own, its dark-background version (assets.nhle.com, as the score feed
+// links them; the service worker keeps them for offline). The abbreviation in a circle if it
+// cannot load.
+const logoUrl = (abbr) => `https://assets.nhle.com/logos/nhl/svg/${abbr}_dark.svg`;
+
+export function Logo({ abbr, big }) {
+  const [failed, setFailed] = useState(false);
+  if (failed || !abbr) {
+    return html`<span class=${`logo ${big ? 'big' : ''}`} role="img" aria-label=${`${abbr} logo`}>${abbr}</span>`;
+  }
+  return html`<img class=${`logo-img ${big ? 'big' : ''}`} src=${logoUrl(abbr)} alt=${`${abbr} logo`}
+    loading="lazy" decoding="async" onError=${() => setFailed(true)} />`;
+}
+
+// ---------- controls ----------
+
+// A choice of a few views of the same thing: `options` [[value, label]].
+export function Switch({ label, options, value, onPick, disabled }) {
+  return html`<div class="seg" role="group" aria-label=${label}>${options.map(([v, text]) => html`
+    <button type="button" aria-pressed=${v === value} disabled=${disabled} onClick=${() => onPick(v)}>${text}</button>`)}</div>`;
+}
+
+// One thing on or off (Per game).
+export function Toggle({ on, onFlip, title, children }) {
+  return html`<button type="button" class=${`toggle ${on ? 'on' : ''}`} aria-pressed=${on} title=${title} onClick=${onFlip}>${children}</button>`;
+}
+
+// The sections of a page: `tabs` [[id, label]], as links when `href(id)` is given (a game's views
+// are addresses), else buttons that call `onPick(id)`.
+export function PageTabs({ label, tabs, value, onPick, href }) {
+  return html`<nav class="pl-tabs" aria-label=${label}>${tabs.map(([id, text]) => (href
+    ? html`<a href=${href(id)} aria-current=${id === value ? 'page' : undefined}>${text}</a>`
+    : html`<button type="button" aria-pressed=${id === value} onClick=${() => onPick(id)}>${text}</button>`))}</nav>`;
+}
+
+// A column's header, tapped to sort by it: blue with an arrow on the sorted one. `sort` {key, desc}
+// or null; `id`: this column's key; `title`: what the label stands for.
+export function SortHead({ id, label, sort, onSort, cls = '', style = '', title }) {
+  const on = !!sort && sort.key === id;
+  return html`<th scope="col" class=${cls} style=${style} title=${title || undefined}
+    aria-sort=${on ? (sort.desc ? 'descending' : 'ascending') : undefined}>
+    <button type="button" class=${`sort ${on ? 'on' : ''}`} onClick=${() => onSort(id)} aria-label=${`Sort by ${title || label}`}>${label}${on ? (sort.desc ? ' ▾' : ' ▴') : ''}</button></th>`;
+}
+
+// ---------- messages ----------
+
+export const Loading = () => html`<div class="empty">Loading…</div>`;
+export const Problem = ({ children }) => html`<div class="error" role="alert">${children}</div>`;
+
+// ---------- a player's or team's page ----------
+
+// The page's header in the team's `color`: the way back, a `badge` (a photo or logo), the name with
+// his injury status, two lines under it, and at the right `side` [what, value].
+export function PageHead({ wide, onBack, from, color, badge, title, status, line, small, side }) {
+  const back = html`<button type="button" class="pl-back" onClick=${onBack} aria-label=${`Back to ${from}`} title=${wide ? 'Back (Esc)' : undefined}>
+    <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"></path></svg>${!wide && from}</button>`;
+  const right = side && html`<span class="pl-owner"><span class="k">${side[0]}</span><span class="t">${side[1]}</span></span>`;
+  const who = title && html`<div class="pl-who">${badge}
+    <div class="t"><h1>${title} <${InjuryTag} status=${status} /></h1>
+      <span class="tm">${line}</span><span class="bio">${small}</span></div></div>`;
+  return html`<header class="pl-head" style=${`background: ${color}`}>
+    ${wide ? html`${back}${who}${right}` : html`<div class="pl-headrow">${back}${right}</div>${who}`}
+  </header>`;
+}
+
+// Lucide's snowflake and flame: a luck stat running cold or hot.
+const COLD = 'm10 20-1.25-2.5L6 18M10 4 8.75 6.5 6 6M14 20l1.25-2.5L18 18M14 4l1.25 2.5L18 6M17 21l-3-6h-4M17 3l-3 6 1.5 3M2 12h6.5L10 9M20 10l-1.5 2 1.5 2M22 12h-6.5L14 15M4 10l1.5 2L4 14M7 21l3-6-1.5-3M7 3l3 6h4';
+const HOT = 'M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z';
+
+// One number against everyone else: `tone` high (best third), low (worst), hot or cold (luck), or none.
+export function StatBox({ label, value, rank, tone = '', title }) {
+  const read = { hot: 'Running hot', cold: 'Running cold' }[tone];
+  return html`<div class=${`pl-box ${tone}`} title=${read ? `${read}. ${title}` : title}>
+    <span class="k">${label}${read && html`<svg role="img" aria-label=${read} width="15" height="15" viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d=${tone === 'hot' ? HOT : COLD}></path></svg>`}</span>
+    <span class="v">${value}</span><span class="p">${rank}</span></div>`;
+}
+
+// A day of a week strip: `day` its name, `night` the game {opp, value, sub, cls, title} or null.
+export function DayBox({ day, today, night }) {
+  return html`<div class=${`pl-day ${night ? night.cls : ''} ${today ? 'today' : ''}`} title=${night ? night.title : undefined}>
+    <span class="d">${day}</span>
+    <span class="o">${night ? night.opp : ''}</span>
+    <span class="v">${night ? night.value : ''}</span>
+    <span class="s">${(night && night.sub) || ''}</span></div>`;
+}

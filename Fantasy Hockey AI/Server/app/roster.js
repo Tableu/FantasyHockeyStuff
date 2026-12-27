@@ -4,15 +4,8 @@
 // games and live points) is the Matchup's Players view since 2026-11-08 (the user).
 import { html, useState, useEffect } from './vendor/htm-preact-3.1.1.mjs';
 import { api } from './api.js';
-import { NoPlan, Photo, posLabel } from './layout.js';
-import { PlayerLink } from './player.js';
-
-const FLAG_CLASS = { DTD: 'warn', GTD: 'warn', Q: 'warn', O: 'bad', OUT: 'bad', IR: 'bad', SUSP: 'bad' };
-
-const store = {
-  get(key) { try { return localStorage.getItem(key); } catch (_) { return null; } },
-  set(key, value) { try { localStorage.setItem(key, value); } catch (_) { /* private window */ } },
-};
+import { NoPlan } from './layout.js';
+import { store, Photo, PlayerName, SortHead, Toggle, Loading, Problem } from './ui.js';
 
 const f2 = (x) => (x === null || x === undefined ? '' : Number(x).toFixed(2));
 
@@ -68,29 +61,17 @@ function sorted(rows, sort, perGame) {
 
 const groupColumns = (group, columns) => (group.goalie ? columns.goalie : columns.skater);
 
-// Name, eligible positions and flag.
-function Who({ row }) {
-  return html`<${PlayerLink} id=${row.player_id} cls=${`pname ${FLAG_CLASS[row.flag] || ''}`} title=${row.player}>${row.name}</${PlayerLink}><span class="elig" title="Eligible positions">${posLabel(row.positions)}</span>
-    ${row.flag && html` <span class=${`flag ${FLAG_CLASS[row.flag] || 'warn'}`}>${row.flag}</span>`}`;
-}
-
 // One group's rows in the Season table; `span` is the widest group's column count, so a group with
 // fewer columns (the goalies) is padded out to the table's edge.
 function Group({ group, columns, span, sort, onSort, perGame }) {
   const cols = heads(group.goalie, groupColumns(group, columns));
   const pad = Array.from({ length: Math.max(0, span - cols.length) });
   const rows = sorted(group.rows, sort, perGame);
-  const head = (c) => {
-    if (!c.key) return c.label;
-    const on = sort && sort.key === c.key;
-    return html`<button type="button" class=${`sort ${on ? 'on' : ''}`} onClick=${() => onSort(c.key)}
-      aria-label=${`Sort by ${c.label}`}>${c.label}${on ? (sort.desc ? ' ▾' : ' ▴') : ''}</button>`;
-  };
   return html`<tbody>
     <tr class="sub">
       <th scope="colgroup" class="stick">${group.name}</th>
-      ${cols.map((c) => html`<th scope="col" class=${c.cls || ''} style=${c.strong ? 'color: var(--text)' : ''} title=${c.title}
-        aria-sort=${c.key && sort && sort.key === c.key ? (sort.desc ? 'descending' : 'ascending') : undefined}>${head(c)}</th>`)}
+      ${cols.map((c) => html`<${SortHead} id=${c.key} label=${c.label} title=${c.title} cls=${c.cls} sort=${sort} onSort=${onSort}
+        style=${c.strong ? 'color: var(--text)' : ''} />`)}
       ${pad.map(() => html`<th aria-hidden="true"></th>`)}
     </tr>
     ${rows.map((row) => {
@@ -98,8 +79,8 @@ function Group({ group, columns, span, sort, onSort, perGame }) {
       return html`
         <tr>
           <th scope="row" class="stick">
-            <${Photo} src=${row.photo} name=${row.name} size=${30} />
-            <${Who} row=${row} />
+            <div class="pcell"><${Photo} src=${row.photo} name=${row.name} />
+              <${PlayerName} id=${row.player_id} name=${row.name} positions=${row.positions} status=${row.flag} title=${row.player} /></div>
           </th>
           ${cells.map((c) => html`<td class=${c.cls || ''} style=${c.weight ? `font-weight: ${c.weight}` : ''}>${c.text}</td>`)}
           ${pad.map(() => html`<td></td>`)}
@@ -138,9 +119,9 @@ export function Roster({ league, version }) {
   if (error) {
     return error.status === 404
       ? html`<${NoPlan} />`
-      : html`<div class="error" role="alert">${error.message}</div>`;
+      : html`<${Problem}>${error.message}</${Problem}>`;
   }
-  if (!data) return html`<div class="empty">Loading…</div>`;
+  if (!data) return html`<${Loading} />`;
   // The whole roster in two groups, as the design, so a sort ranks everyone you hold.
   const all = data.groups.flatMap((g) => g.rows);
   const groups = [{ name: 'Skaters', goalie: false, rows: all.filter((r) => !r.goalie) },
@@ -148,8 +129,7 @@ export function Roster({ league, version }) {
   const span = Math.max(...groups.map((g) => heads(g.goalie, groupColumns(g, data.columns)).length));
   return html`
     <div class="bar start">
-      <button type="button" class=${`toggle ${perGame ? 'on' : ''}`} aria-pressed=${perGame}
-        title="Show the stats per game" onClick=${flipPerGame}>Per game</button>
+      <${Toggle} on=${perGame} onFlip=${flipPerGame} title="Show the stats per game">Per game</${Toggle}>
     </div>
     <div class="table-scroll"><table class="roster season">
       ${groups.map((g) => html`<${Group} key=${g.name} group=${g} columns=${data.columns} span=${span}

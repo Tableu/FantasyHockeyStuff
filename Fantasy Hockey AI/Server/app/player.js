@@ -6,34 +6,8 @@
 // The model's numbers (xFP/g, ROS, coming nights) are italic and muted, and say what they are.
 import { html, useState, useEffect } from './vendor/htm-preact-3.1.1.mjs';
 import { api } from './api.js';
-import { Photo, posLabel, dateOf, shortDay } from './layout.js';
-
-const store = {
-  get(key) { try { return localStorage.getItem(key); } catch (_) { return null; } },
-  set(key, value) { try { localStorage.setItem(key, value); } catch (_) { /* private window */ } },
-};
-
-// A player's name as a link to his page; the bare name for one without an id.
-export function PlayerLink({ id, cls = '', title, children }) {
-  if (id === null || id === undefined) return html`<span class=${cls} title=${title}>${children}</span>`;
-  return html`<a class=${`plink ${cls}`} href=${`#/player/${id}`} title=${title}>${children}</a>`;
-}
-
-// Each team's name and its colour for the page's header, dark enough for white text.
-const TEAMS = {
-  ANA: ['Anaheim Ducks', '#A8430F'], BOS: ['Boston Bruins', '#5C4700'], BUF: ['Buffalo Sabres', '#003087'],
-  CAR: ['Carolina Hurricanes', '#A6192E'], CBJ: ['Columbus Blue Jackets', '#002654'], CGY: ['Calgary Flames', '#B01E2B'],
-  CHI: ['Chicago Blackhawks', '#B5122B'], COL: ['Colorado Avalanche', '#6F263D'], DAL: ['Dallas Stars', '#00603F'],
-  DET: ['Detroit Red Wings', '#B3152B'], EDM: ['Edmonton Oilers', '#A33E00'], FLA: ['Florida Panthers', '#9E1B32'],
-  LAK: ['Los Angeles Kings', '#3B4046'], MIN: ['Minnesota Wild', '#154734'], MTL: ['Montreal Canadiens', '#A6192E'],
-  NJD: ['New Jersey Devils', '#B3152B'], NSH: ['Nashville Predators', '#7A5200'], NYI: ['New York Islanders', '#00468B'],
-  NYR: ['New York Rangers', '#0038A8'], OTT: ['Ottawa Senators', '#B3152B'], PHI: ['Philadelphia Flyers', '#A83A00'],
-  PIT: ['Pittsburgh Penguins', '#5E4B00'], SEA: ['Seattle Kraken', '#00505C'], SJS: ['San Jose Sharks', '#006272'],
-  STL: ['St. Louis Blues', '#002F87'], TBL: ['Tampa Bay Lightning', '#00387B'], TOR: ['Toronto Maple Leafs', '#00205B'],
-  UTA: ['Utah Mammoth', '#2A5B80'], VAN: ['Vancouver Canucks', '#00563F'], VGK: ['Vegas Golden Knights', '#5E5030'],
-  WPG: ['Winnipeg Jets', '#0B2A5B'], WSH: ['Washington Capitals', '#A6192E'],
-};
-const POSITION = { L: 'LW', R: 'RW' };
+import { dateOf, shortDay } from './layout.js';
+import { store, TEAMS, Photo, posLabel, Switch, Toggle, PageTabs, PageHead, StatBox, DayBox, Loading, Problem } from './ui.js';
 
 // ---------- numbers ----------
 
@@ -205,15 +179,10 @@ function Week({ data, live }) {
   });
   return html`
     <div class="pl-weekbar"><h3>${monthDay(week.from)} – ${monthDay(week.to)}</h3>
-      <span class="pl-pills" role="group" aria-label="Week">${['This week', 'Next week'].map((label, i) => html`
-        <button type="button" class="pl-pill" aria-pressed=${which === i} onClick=${() => setWhich(i)}>${label}</button>`)}</span></div>
+      <${Switch} label="Week" options=${[[0, 'This week'], [1, 'Next week']]} value=${which} onPick=${setWhich} /></div>
     <div class="pl-week">${days.map((date) => {
       const night = byDate[date] ? nightOf(byDate[date], data, live && live.date === date ? live : null, results) : null;
-      return html`<div class=${`pl-day ${night ? night.cls : ''} ${date === data.today ? 'today' : ''}`} title=${night ? night.title : undefined}>
-        <span class="d">${shortDay(date)} ${Number(date.slice(8))}</span>
-        <span class="o">${night ? night.opp : ''}</span>
-        <span class="v">${night ? night.value : ''}</span>
-        <span class="s">${(night && night.sub) || ''}</span></div>`;
+      return html`<${DayBox} day=${`${shortDay(date)} ${Number(date.slice(8))}`} today=${date === data.today} night=${night} />`;
     })}</div>`;
 }
 
@@ -228,21 +197,13 @@ function Overview({ data, live }) {
 
 // ---------- Advanced ----------
 
-// Lucide's snowflake and flame: a luck stat running cold or hot.
-const COLD = 'm10 20-1.25-2.5L6 18M10 4 8.75 6.5 6 6M14 20l1.25-2.5L18 18M14 4l1.25 2.5L18 6M17 21l-3-6h-4M17 3l-3 6 1.5 3M2 12h6.5L10 9M20 10l-1.5 2 1.5 2M22 12h-6.5L14 15M4 10l1.5 2L4 14M7 21l3-6-1.5-3M7 3l3 6h4';
-const HOT = 'M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z';
-
 function Box({ stat, value, percentile, median, group }) {
   const [label, write, what, kind] = ADVANCED[stat];
   const pct = missing(percentile) ? null : kind === 'low' ? 100 - percentile : percentile;
   const third = pct === null || kind === 'flat' ? '' : pct >= 67 ? 'top' : pct <= 33 ? 'bottom' : '';
-  const read = kind === 'luck' && third ? (third === 'top' ? 'Running hot' : 'Running cold') : '';
-  const cls = kind === 'luck' ? { top: 'hot', bottom: 'cold' }[third] || '' : { top: 'high', bottom: 'low' }[third] || '';
-  const title = `${read ? `${read}. ` : ''}${what}.${missing(median) ? '' : ` Median ${PEER[group]}: ${write(median)}.`}${kind === 'luck' ? ' Mostly luck, so it tends to even out.' : ''}`;
-  return html`<div class=${`pl-box ${cls}`} title=${title}>
-    <span class="k">${label}${read && html`<svg role="img" aria-label=${read} width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d=${read === 'Running cold' ? COLD : HOT}></path></svg>`}</span>
-    <span class="v">${write(value)}</span>
-    <span class="p">${pct === null ? 'not ranked' : `${ordinal(pct)} percentile`}</span></div>`;
+  const tone = kind === 'luck' ? { top: 'hot', bottom: 'cold' }[third] || '' : { top: 'high', bottom: 'low' }[third] || '';
+  const title = `${what}.${missing(median) ? '' : ` Median ${PEER[group]}: ${write(median)}.`}${kind === 'luck' ? ' Mostly luck, so it tends to even out.' : ''}`;
+  return html`<${StatBox} label=${label} value=${write(value)} rank=${pct === null ? 'not ranked' : `${ordinal(pct)} percentile`} tone=${tone} title=${title} />`;
 }
 
 function Advanced({ data, wide }) {
@@ -312,8 +273,7 @@ function GameLog({ data }) {
   const cols = logColumns(data);
   return html`<section class="pl-card pl-fill">
     <div class="pl-bar">
-      <span class="pl-pills" role="group" aria-label="Season">${seasons.map((s) => html`
-        <button type="button" class="pl-pill" aria-pressed=${s === season} onClick=${() => setSeason(s)}>${s}</button>`)}</span>
+      <${Switch} label="Season" options=${seasons.map((s) => [s, s])} value=${season} onPick=${setSeason} />
       <span class="note">${rows.length} GP · newest first</span>
     </div>
     ${rows.length ? html`<div class="table-scroll" key=${season}><table class="pl-table log">
@@ -365,7 +325,7 @@ function Career({ data }) {
   return html`<section class="pl-card pl-fill">
     <div class="pl-bar">
       <span class="note">Regular season${data.scoring ? " · FP in your league's scoring" : ''}</span>
-      <button type="button" class="pl-pill" aria-pressed=${perGame} onClick=${flip}>Per game</button>
+      <${Toggle} on=${perGame} onFlip=${flip}>Per game</${Toggle}>
     </div>
     ${rows.length ? html`<div class="table-scroll"><table class="pl-table career">
       <thead><tr><th scope="col" class="stick">Season</th>${cols.map(([label, title]) => html`<th scope="col" title=${title}>${label}</th>`)}</tr></thead>
@@ -381,7 +341,6 @@ function Career({ data }) {
 // ---------- the page ----------
 
 const TABS = [['overview', 'Overview'], ['advanced', 'Advanced'], ['log', 'Game log'], ['career', 'Career']];
-const STATUS_TITLE = { DTD: 'Day to day', GTD: 'Game-time decision', Q: 'Questionable', O: 'Out', OUT: 'Out', IR: 'Injured reserve', SUSP: 'Suspended' };
 const TONIGHT_EVERY_MS = 30000;
 
 function ageOn(born, today) {
@@ -397,20 +356,12 @@ function Head({ data, onBack, wide, from }) {
   const bio = p && [p.birth_date && `Age ${ageOn(p.birth_date, data.today)}`,
     p.height_in && `${Math.floor(p.height_in / 12)}'${p.height_in % 12}"`, p.weight_lb && `${p.weight_lb} lb`,
     p.shoots && `${data.goalie ? 'Catches' : 'Shoots'} ${p.shoots}`].filter(Boolean).join(' · ');
-  const back = html`<button type="button" class="pl-back" onClick=${onBack} aria-label=${`Back to ${from}`} title=${wide ? 'Back (Esc)' : undefined}>
-    <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"></path></svg>${!wide && from}</button>`;
-  const held = owner && html`<span class="pl-owner"><span class="k">Owner</span>
-    <span class="t">${owner.team || (word.waivers ? 'On waivers' : 'Free agent')}</span></span>`;
   // An answer saved before the server sent his status itself has only the plan's.
   const status = p && ('status' in p ? p.status : word && word.status !== 'ACTIVE' && word.status);
-  const who = p && html`<div class="pl-who">
-    <${Photo} src=${p.photo} name=${p.name} size=${wide ? 76 : 64} />
-    <div class="t"><h1>${p.name}${status && html` <span class="pl-status" title=${STATUS_TITLE[status]}>${status}</span>`}</h1>
-      <span class="tm">${posLabel(word && word.positions) || POSITION[p.position] || p.position} · ${team}</span>
-      <span class="bio">${bio}</span></div></div>`;
-  return html`<header class="pl-head" style=${`background: ${color}`}>
-    ${wide ? html`${back}${who}${held}` : html`<div class="pl-headrow">${back}${held}</div>${who}`}
-  </header>`;
+  return html`<${PageHead} wide=${wide} onBack=${onBack} from=${from} color=${color} title=${p && p.name} status=${status}
+    badge=${p && html`<${Photo} src=${p.photo} name=${p.name} size=${wide ? 76 : 64} />`}
+    line=${p && `${posLabel(word && word.positions) || posLabel(p.position)} · ${team}`} small=${bio}
+    side=${owner && ['Owner', owner.team || (word.waivers ? 'On waivers' : 'Free agent')]} />`;
 }
 
 // His live line tonight, {date, line, done}: only for a player you or your opponent hold (all that
@@ -458,13 +409,12 @@ export function PlayerPage({ league, id, version, wide, from, onBack, nav }) {
   const live = useTonight(data, league);
   const tabs = wide ? [['advanced', 'Advanced stats'], ...TABS.slice(2)] : TABS;
   const shown = tabs.some(([t]) => t === tab) ? tab : tabs[0][0];
-  const bar = html`<nav class="pl-tabs" aria-label="Player sections">${tabs.map(([t, label]) => html`
-    <button type="button" aria-pressed=${t === shown} onClick=${() => setTab(t)}>${label}</button>`)}</nav>`;
+  const bar = html`<${PageTabs} label="Player sections" tabs=${tabs} value=${shown} onPick=${setTab} />`;
   const section = data && (shown === 'overview' ? html`<${Overview} data=${data} live=${live} />`
     : shown === 'advanced' ? html`<${Advanced} data=${data} wide=${wide} />`
       : shown === 'log' ? html`<${GameLog} data=${data} />` : html`<${Career} data=${data} />`);
-  const body = error ? html`<div class="error" role="alert">${error.status === 404 ? 'No such player.' : error.message}</div>`
-    : !data ? html`<div class="empty">Loading…</div>` : null;
+  const body = error ? html`<${Problem}>${error.status === 404 ? 'No such player.' : error.message}</${Problem}>`
+    : !data ? html`<${Loading} />` : null;
   return html`<div class=${`pl-page ${wide ? 'wide' : ''}`} role="dialog" aria-label=${data ? data.player.name : 'Player'}>
     <${Head} data=${data} onBack=${onBack} wide=${wide} from=${from} />
     ${wide ? body || html`<div class="pl-cols">

@@ -12,6 +12,7 @@ import { Plan } from './plan.js';
 import { Games, Game } from './games.js';
 import { Matchup } from './matchup.js';
 import { PlayerPage } from './player.js';
+import { store, Loading, Problem } from './ui.js';
 import { useWide, useEscape, REFRESH_EVENT } from './layout.js';
 
 const TABS = [
@@ -35,10 +36,6 @@ const PULL_PX = 70;             // how far down a pull at the top of a screen mu
 const STATUS_EVERY_MS = 60000;  // follows the server's refreshes (the daily pass, other users' taps)
 const JOB_EVERY_MS = 1000;
 
-const store = {
-  get(key) { try { return localStorage.getItem(key); } catch (_) { return null; } },
-  set(key, value) { try { localStorage.setItem(key, value); } catch (_) { /* private window */ } },
-};
 
 // "2026-10-10" -> "Sat Oct 10" (a date, not a moment: no time zone shift).
 function dayLabel(iso) {
@@ -256,7 +253,7 @@ function RefreshLog({ version }) {
     api.job(job.id, 0).then((got) => setLines((all) => ({ ...all, [job.id]: got.lines }))).catch((e) => setError(e.message));
   };
   if (error) return html`<div class="error">${error}</div>`;
-  if (!jobs) return html`<div class="empty">Loading…</div>`;
+  if (!jobs) return html`<${Loading} />`;
   if (!jobs.length) return html`<div class="empty">No refresh since the server started.</div>`;
   return html`<div>${jobs.map((job) => {
     const secs = job.finished ? Math.round((new Date(job.finished) - new Date(job.started)) / 1000) : null;
@@ -327,7 +324,7 @@ function AddLeague({ onAdded, onCancel }) {
       <button type="submit" class="btn" disabled=${busy || !url.trim() || (needCookies && !(s2 && swid))}>
         ${busy && !preview ? 'Looking it up…' : 'Look it up'}</button>
     </form>
-    ${error && html`<div class="error" role="alert">${error}</div>`}
+    ${error && html`<${Problem}>${error}</${Problem}>`}
     ${preview && html`
       <div class="add-step">
         <p class="note">${sum.teams} teams · ${sum.slots}${sum.bench != null ? ` · bench ${sum.bench}` : ''}${sum.moves_per_week ? ` · ${sum.moves_per_week >= 99 ? 'unlimited' : sum.moves_per_week} moves a week` : ''}<br />${sum.points}</p>
@@ -379,7 +376,7 @@ function MoreNoLeague({ status, onAdd }) {
 }
 
 function More({ status, league, onLeague, version, onLogout, onRefresh, running, onAdd, onRemove }) {
-  if (!status) return html`<div class="empty">Loading…</div>`;
+  if (!status) return html`<${Loading} />`;
   if (!(status.features ? status.features.fantasy : status.league)) return html`<${MoreNoLeague} status=${status} onAdd=${onAdd} />`;
   const teams = status.teams || {};
   const last = status.last || {};
@@ -608,10 +605,10 @@ function App() {
         <${Header} status=${status} league=${league} onLeague=${chooseLeague} job=${job} onRefresh=${refresh} now=${now} wide=${wide} tab=${tab} fantasy=${fantasy} onAdd=${openAdd} />
         <${JobStrip} job=${job} onClose=${closeJob} />
         <${StaleBanner} savedAt=${savedAt} />
-        ${error && !savedAt && html`<div class="error" role="alert">${error}</div>`}
+        ${error && !savedAt && html`<${Problem}>${error}</${Problem}>`}
         <main class=${`screen ${fill ? 'fill' : ''}`} ref=${screen}>
           <${Guard} key=${games ? 'games' : tab}>
-          ${!status ? html`<div class="empty">Loading…</div>`
+          ${!status ? html`<${Loading} />`
             : games ? html`<${Games} league=${league} version=${version} wide selected=${route.game || null} view=${route.view || 'summary'} />`
               : tab === 'more' ? html`<${More} status=${status} league=${league} onLeague=${chooseLeague} version=${version} onLogout=${logout} onRefresh=${refresh} running=${running} onAdd=${openAdd} onRemove=${remove} />`
                 : tab === 'players' ? html`<${Players} league=${league} version=${version} wide />`
@@ -643,12 +640,12 @@ function App() {
     <${Header} status=${status} league=${league} onLeague=${chooseLeague} job=${job} onRefresh=${refresh} now=${now} wide=${wide} tab=${tab} fantasy=${fantasy} onAdd=${openAdd} />
     <${JobStrip} job=${job} onClose=${closeJob} />
     <${StaleBanner} savedAt=${savedAt} />
-    ${error && !savedAt && html`<div class="error" role="alert">${error}</div>`}
+    ${error && !savedAt && html`<${Problem}>${error}</${Problem}>`}
     <main class="screen" ref=${screen}>
       ${pull > 0 && html`<div class="pull" style=${`height: ${pull}px`} aria-hidden="true">
         <span>${pull >= PULL_PX ? 'Release to refresh' : 'Pull to refresh'}</span></div>`}
       <${Guard} key=${tab}>
-      ${!status ? html`<div class="empty">Loading…</div>`
+      ${!status ? html`<${Loading} />`
         : tab === 'more'
         ? html`<${More} status=${status} league=${league} onLeague=${chooseLeague} version=${version} onLogout=${logout} onRefresh=${refresh} running=${running} onAdd=${openAdd} onRemove=${remove} />`
         : tab === 'roster' && league
@@ -659,7 +656,7 @@ function App() {
               ? html`<${Plan} league=${league} version=${version} />`
               : tab === 'matchup' && league
                 ? html`<${Matchup} league=${league} version=${version} />`
-                : html`<div class="empty">Loading…</div>`}
+                : html`<${Loading} />`}
     </${Guard}></main>
     ${tabs}
   </div>${player(tabs)}`;

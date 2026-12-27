@@ -32,41 +32,20 @@ export function useWide() {
   return wide;
 }
 
-// Esc runs `onEscape` while `active` (a panel or menu that is open).
+// Esc runs `onEscape` while `active` (a panel, menu or page that is open): the one opened last only,
+// so a player's page over an open panel closes first and leaves the panel.
+const escapes = [];
 export function useEscape(active, onEscape) {
   const latest = useRef(onEscape);
   latest.current = onEscape;
   useEffect(() => {
     if (!active) return undefined;
-    const on = (e) => { if (e.key === 'Escape') latest.current(); };
+    const mine = {};
+    escapes.push(mine);
+    const on = (e) => { if (e.key === 'Escape' && !e.defaultPrevented && escapes[escapes.length - 1] === mine) { e.preventDefault(); latest.current(); } };
     document.addEventListener('keydown', on);
-    return () => document.removeEventListener('keydown', on);
+    return () => { document.removeEventListener('keydown', on); escapes.splice(escapes.indexOf(mine), 1); };
   }, [active]);
-}
-
-// A player's headshot (the NHL's, assets.nhle.com: the server sends its URL), a circle; his
-// initials in the circle when there is none or it cannot load (one just traded may have none
-// under his new team yet).
-export function Photo({ src, name, size = 26 }) {
-  const [failed, setFailed] = useState(false);
-  useEffect(() => setFailed(false), [src]);
-  const style = `width: ${size}px; height: ${size}px`;
-  if (!src || failed) {
-    const initials = (name || '').replace(/\(.*\)/, '').split(/[\s.]+/).filter(Boolean).map((w) => w[0]).slice(0, 2).join('');
-    return html`<span class="photo none" style=${`${style}; font-size: ${Math.round(size * 0.38)}px`} aria-hidden="true">${initials}</span>`;
-  }
-  return html`<span class="photo" style=${style}><img src=${src} alt="" loading="lazy" decoding="async" onError=${() => setFailed(true)} /></span>`;
-}
-
-// Eligible positions as shown: "C/LW/RW" -> "F", "LW/RW" -> "W" (the data keeps the full list,
-// which filters and grouping split on "/").
-export function posLabel(positions) {
-  if (!positions) return positions;
-  const set = new Set(positions.split('/'));
-  const has = (...ps) => ps.every((p) => set.has(p));
-  if (has('C', 'LW', 'RW')) { ['C', 'LW', 'RW'].forEach((p) => set.delete(p)); return ['F', ...set].join('/'); }
-  if (has('LW', 'RW')) { set.delete('LW'); set.delete('RW'); return [...set, 'W'].join('/'); }
-  return positions;
 }
 
 // "2026-10-31" as a local date (a date, not a moment: no time zone shift).

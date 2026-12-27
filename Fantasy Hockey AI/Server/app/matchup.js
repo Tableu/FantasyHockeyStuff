@@ -8,14 +8,10 @@
 // the app is on screen. On a PC the Overview's league week is a column beside the rest (.two-col).
 import { html, useState, useEffect } from './vendor/htm-preact-3.1.1.mjs';
 import { api } from './api.js';
-import { DayPicker, dayName, shortDay, posLabel, Photo } from './layout.js';
-import { PlayerLink } from './player.js';
+import { DayPicker, dayName, shortDay } from './layout.js';
+import { store, Photo, PlayerLink, InjuryTag, posLabel, Switch, Toggle, Loading, Problem } from './ui.js';
 import { stateLabel } from './games.js';
 
-const store = {
-  get(key) { try { return localStorage.getItem(key); } catch (_) { return null; } },
-  set(key, value) { try { localStorage.setItem(key, value); } catch (_) { /* private window */ } },
-};
 const STARTED = new Set(['LIVE', 'CRIT', 'OVER', 'OFF', 'FINAL']);
 const POSITIONS = ['C', 'LW', 'RW', 'D', 'G'];
 const OUT = new Set(['BN', 'IR']);
@@ -106,7 +102,7 @@ export function Matchup({ league, version, wide }) {
   }, [league, version]);
 
   if (error && !data) return html`<div class=${error.status === 409 ? 'empty' : 'error'} role="alert">${error.message}</div>`;
-  if (!data) return html`<div class="empty">Loading…</div>`;
+  if (!data) return html`<${Loading} />`;
   if (!data.available) return html`<div class="empty">${data.reason}</div>`;
   const { you, opp } = data;
   const lead = you.points - (opp ? opp.points : 0);
@@ -130,16 +126,14 @@ export function Matchup({ league, version, wide }) {
     return [`${f2(x.you)}–${f2(x.opp)}`, ''];
   };
   const bar = html`<div class="mu-bar">
-    <div class="seg" role="group" aria-label="View">
-      ${[['overview', 'Overview'], ['players', 'Players']].map(([v, label]) => html`<button type="button" aria-pressed=${view === v} onClick=${() => choose(v)}>${label}</button>`)}
-    </div>
+    <${Switch} label="View" options=${[['overview', 'Overview'], ['players', 'Players']]} value=${view} onPick=${choose} />
     ${view === 'players' && html`<div class="mu-span">
-      <button type="button" class=${`toggle ${day === null ? 'on' : ''}`} aria-pressed=${day === null} onClick=${() => setDay(null)}>Week</button>
+      <${Toggle} on=${day === null} onFlip=${() => setDay(null)}>Week</${Toggle}>
       <${DayPicker} week=${week} day=${day || 'today'} onDay=${setDay} active=${day !== null} onActivate=${() => setDay('today')} right=${score} />
     </div>`}
   </div>`;
   const scoreHead = html`
-    ${error && html`<div class="error" role="alert">${error.message}</div>`}
+    ${error && html`<${Problem}>${error.message}</${Problem}>`}
     <section class="week-score" aria-label="Week score">
       <div class="ws-top"><span>Week ${data.period} · ${dayLabel(data.first_day)}–${dayLabel(data.last_day).split(' ').slice(1).join(' ')}</span>
         <span>${daysLeft === 0 ? 'last day' : daysLeft === 1 ? '1 day left' : `${daysLeft} days left`}</span></div>
@@ -158,7 +152,7 @@ export function Matchup({ league, version, wide }) {
       ${pwin === null && html`<div class="ws-foot"><span class="dim">lead ${sg(lead)}</span><span class="dim">No P(win) yet: refresh for this week's plan.</span></div>`}
     </section>`;
   if (view === 'players') {
-    return html`${scoreHead}${bar}${h2h ? html`<${HeadToHead} h2h=${h2h} day=${day} />` : html`<div class="empty">Loading…</div>`}`;
+    return html`${scoreHead}${bar}${h2h ? html`<${HeadToHead} h2h=${h2h} day=${day} />` : html`<${Loading} />`}`;
   }
   return html`${scoreHead}${bar}<div class="two-col">
     <div class="two-main">
@@ -209,9 +203,9 @@ export function Matchup({ league, version, wide }) {
 // One side's player in a head-to-head row: his portrait, name, eligible positions and P% (none on the bench; IR), his game or
 // team -- on a day, the stat tags from his box line beside it --, and on the right his
 // points: the week's, or that day's expected over what he scored.
-function playerCell(p, date, side, columns) {
+function playerCell(p, date, side, columns, past) {
   if (!p) return null;
-  const base = { id: p.player_id, name: p.name, photo: p.photo, elig: posLabel(p.positions), prob: '', probCls: '', info: '', top: '', bot: '', dim: false, tags: [] };
+  const base = { id: p.player_id, name: p.name, photo: p.photo, elig: posLabel(p.positions), status: p.status, prob: '', probCls: '', info: '', top: '', bot: '', dim: false, tags: [] };
   if (!date) {
     // Days with a lineup set (a day ahead has none: slot null).
     const counted = Object.values(p.days).filter((e) => e.counts && e.slot !== null);
@@ -221,17 +215,18 @@ function playerCell(p, date, side, columns) {
   }
   const e = p.days[date];
   const bench = OUT.has(e.slot);
-  const mark = e.slot === 'IR' ? 'IR' : '';     // on the bench: no mark (the user, 2026-11-08); IR says so
+  // On the bench: no mark (the user, 2026-11-08). His injury tag: today's status, so none on a day
+  // gone; the IR slot says IR.
   const game = e.game;
-  const out = { ...base, prob: mark, dim: bench };
+  const out = { ...base, status: past ? null : e.slot === 'IR' ? 'IR' : p.status, dim: bench };
   if (!game) return { ...out, info: 'No game', dim: true };
   if (STARTED.has(game.state)) {
-    return { ...out, prob: bench ? mark : '✓', info: gameLine(game), top: e.xpts === null ? '' : f2(e.xpts),
+    return { ...out, prob: bench ? '' : '✓', info: gameLine(game), top: e.xpts === null ? '' : f2(e.xpts),
       tags: boxTags(e.line, p.goalie, p.goalie ? goalieColumns(columns) : columns.skater),
       bot: e.points === null || e.points === undefined ? '' : f2(e.points), botCls: bench ? 'dim' : side };
   }
   const pp = e.p_plays === null || e.p_plays === undefined ? null : Math.round(e.p_plays * 100);
-  return { ...out, prob: bench ? mark : pp === null ? '' : `${pp}%`, probCls: pp !== null && pp < 90 && !bench ? 'warn' : '',
+  return { ...out, prob: bench || pp === null ? '' : `${pp}%`, probCls: pp !== null && pp < 90 && !bench ? 'warn' : '',
     info: gameLine(game), top: bench || e.xpts === null ? '' : f2(e.xpts) };
 }
 
@@ -245,6 +240,7 @@ function HeadToHead({ h2h, day }) {
   const [benchOpen, setBenchOpen] = useState(false);   // the day's Bench: closed until tapped
   const entry = day === null ? null : h2h.days.find((d) => (day === 'today' ? d.state === 'today' : d.date === day));
   const date = entry ? entry.date : null;
+  const past = !!entry && entry.state === 'final';
   const shown = (side) => h2h.players.filter((p) => p.side === side && (!date || p.days[date]));
   const weekPts = (p) => Object.values(p.days).filter((e) => e.counts).reduce((t, e) => t + (e.points || 0), 0);
   // The platform's points where it has them (a day gone, today, the week so far), else the players'.
@@ -262,7 +258,7 @@ function HeadToHead({ h2h, day }) {
     if (!e.counts) return t;
     return t + ((entry.state === 'ahead' ? e.xpts : e.points) || 0);
   }, 0);
-  const pair = (ys, os) => Array.from({ length: Math.max(ys.length, os.length) }, (_, i) => [playerCell(ys[i], date, 'you', h2h.columns), playerCell(os[i], date, 'opp', h2h.columns)]);
+  const pair = (ys, os) => Array.from({ length: Math.max(ys.length, os.length) }, (_, i) => [playerCell(ys[i], date, 'you', h2h.columns, past), playerCell(os[i], date, 'opp', h2h.columns, past)]);
   const rank = (p) => POSITIONS.indexOf(p.positions.split('/')[0]);
   // Plays that day: a game, and a slot that counts (a day ahead: anything but IR).
   const plays = (p) => { const e = p.days[date]; return !!e.game && e.counts; };
@@ -283,8 +279,8 @@ function HeadToHead({ h2h, day }) {
     // Portrait, name with his positions and P% under it, and points on one line; under
     // them all the tags: the game (or team, or No game) first, then his box line's stats.
     const sub = right
-      ? html`${c.prob && html`<span class=${`pb pb-l ${c.probCls}`}>${c.prob}</span>`}<span class="el el-l">${c.elig}</span>`
-      : html`<span class="el">${c.elig}</span>${c.prob && html`<span class=${`pb ${c.probCls}`}>${c.prob}</span>`}`;
+      ? html`${c.prob && html`<span class=${`pb pb-l ${c.probCls}`}>${c.prob}</span>`}<${InjuryTag} status=${c.status} /> <span class="el el-l">${c.elig}</span>`
+      : html`<span class="el">${c.elig}</span> <${InjuryTag} status=${c.status} />${c.prob && html`<span class=${`pb ${c.probCls}`}>${c.prob}</span>`}`;
     const who = html`<span class="who"><${PlayerLink} id=${c.id} cls=${`nm ${c.dim ? 'dim' : ''}`}>${c.name}</${PlayerLink}>
       <span class="sub">${sub}</span></span>`;
     const face = html`<${Photo} src=${c.photo} name=${c.name} size=${36} />`;

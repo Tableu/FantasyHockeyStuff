@@ -9,8 +9,8 @@
 // game's header up, pops the score and drops into the goal feed.
 import { html, useState, useEffect, useRef } from './vendor/htm-preact-3.1.1.mjs';
 import { api } from './api.js';
-import { useEscape, Photo, DayPicker, dateOf } from './layout.js';
-import { PlayerLink } from './player.js';
+import { useEscape, DayPicker, dateOf } from './layout.js';
+import { store, Photo, PlayerLink, PlayerName, Logo, Switch, PageTabs, SortHead, Loading, Problem } from './ui.js';
 
 const LIVE = new Set(['LIVE', 'CRIT']);
 // OVER: the NHL's word between the last horn and the official Final -- over, its score shown.
@@ -23,10 +23,6 @@ const f2 = (x) => (x === null || x === undefined ? '' : Number(x).toFixed(2));
 const names = (list, sep) => (list.length ? list.map((p, i) => html`${i ? sep : ''}<${PlayerLink} id=${p.id}>${p.name}</${PlayerLink}>`) : 'Unassisted');
 const signed = (x) => (x > 0 ? '+' : x < 0 ? '−' : '') + Math.abs(x).toFixed(2);
 
-const store = {
-  get(key) { try { return localStorage.getItem(key); } catch (_) { return null; } },
-  set(key, value) { try { localStorage.setItem(key, value); } catch (_) { /* private window */ } },
-};
 
 function periodName(number, type) {
   return type === 'OT' ? 'OT' : type === 'SO' ? 'SO' : ORD[number] || `P${number}`;
@@ -170,20 +166,6 @@ function usePoll(load, deps, live) {
   }, deps);
 }
 
-// A team's logo: the NHL's own, its dark-background version (assets.nhle.com, as the score feed
-// links them; the service worker keeps them for offline). The abbreviation in a circle if it
-// cannot load.
-const logoUrl = (abbr) => `https://assets.nhle.com/logos/nhl/svg/${abbr}_dark.svg`;
-
-function Logo({ abbr, big }) {
-  const [failed, setFailed] = useState(false);
-  if (failed || !abbr) {
-    return html`<span class=${`logo ${big ? 'big' : ''}`} role="img" aria-label=${`${abbr} logo`}>${abbr}</span>`;
-  }
-  return html`<img class=${`logo-img ${big ? 'big' : ''}`} src=${logoUrl(abbr)} alt=${`${abbr} logo`}
-    loading="lazy" decoding="async" onError=${() => setFailed(true)} />`;
-}
-
 // ---------- the games list and the goal feed ----------
 
 const FEED_TOP = 96;          // the open feed's top, below the screen's head (.feed.open)
@@ -278,10 +260,7 @@ function GoalFeed({ goals, open: opened, onToggle, rail, now }) {
           <span class="feed-title">${title}
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style=${`margin-left: auto; transform: rotate(${opened ? 180 : 0}deg)`}><path d="m6 15 6-6 6 6"></path></svg></span>
         </button>`}
-        ${open && fantasy && html`<div class="seg" role="group" aria-label="Filter goals">
-          <button type="button" aria-pressed=${filter === 'all'} onClick=${() => setFilter('all')}>All</button>
-          <button type="button" aria-pressed=${filter === 'fantasy'} onClick=${() => setFilter('fantasy')}>Fantasy</button>
-        </div>`}
+        ${open && fantasy && html`<${Switch} label="Filter goals" options=${[['all', 'All'], ['fantasy', 'Fantasy']]} value=${filter} onPick=${setFilter} />`}
       </div>
       <div class="feed-body">
         ${!rows.length ? html`<p class="foot">${goals.goals.length ? 'No fantasy goals yet.' : 'No goals yet today.'}</p>` : html`
@@ -371,8 +350,8 @@ export function Games({ league, version, wide, selected, view }) {
           ${picker || html`<span class="h">Games <span class="dim">${dayLabel()}</span></span>`}
           ${live ? html`<span class="live-tag"><span class="dot"></span>Live · 5s</span>` : html`<span class="dim games-count">${count}</span>`}
         </header>
-        ${error && html`<div class="error" role="alert">${error}</div>`}
-        ${!games ? html`<div class="empty">Loading…</div>` : !games.games.length ? html`<div class="empty">${none}</div>`
+        ${error && html`<${Problem}>${error}</${Problem}>`}
+        ${!games ? html`<${Loading} />` : !games.games.length ? html`<div class="empty">${none}</div>`
           : html`<div class="game-grid">${games.games.map((g) => card(g, `#/game/${g.id}/${view || 'summary'}`, g.id === selected, now, goalOf(g.id, now)))}</div>`}
       </section>
       <section class="game-pane" aria-label="Game">
@@ -386,8 +365,8 @@ export function Games({ league, version, wide, selected, view }) {
   return html`
     <div class="games-bar">${picker}<span class="dim">${count}</span></div>
     <main class=${`screen games-screen ${today ? '' : 'no-feed'}`}>
-      ${error && html`<div class="error" role="alert">${error}</div>`}
-      ${!games ? html`<div class="empty">Loading…</div>` : !games.games.length ? html`<div class="empty">${none}</div>` : html`
+      ${error && html`<${Problem}>${error}</${Problem}>`}
+      ${!games ? html`<${Loading} />` : !games.games.length ? html`<div class="empty">${none}</div>` : html`
       <div class="game-grid">
         ${games.games.map((g) => card(g, `#/game/${g.id}/summary`, false, now, goalOf(g.id, now)))}
       </div>
@@ -492,7 +471,6 @@ const SKATER_COLS = [['fantasy', 'FP'], ['goals', 'G'], ['assists', 'A'], ['shot
   ['blocks', 'BLK'], ['pim', 'PIM'], ['faceoff_wins', 'FOW'], ['faceoff_pct', 'FO%'], ['toi', 'TOI'],
   ['pp_toi', 'PP TOI'], ['sh_toi', 'SH TOI']];
 const TOI_KEYS = new Set(['toi', 'pp_toi', 'sh_toi']);
-const POSITION = { L: 'LW', R: 'RW' };          // the box score's letters, as the league writes them
 const toiSeconds = (t) => (t ? t.split(':').reduce((m, s) => m * 60 + Number(s), 0) : 0);
 function skaterCell(p, key) {
   if (key === 'fantasy') return f2(p.fantasy);
@@ -514,24 +492,20 @@ function Box({ game, league }) {
   const tap = (key) => setSort(sort.key === key ? { key, desc: !sort.desc } : { key, desc: true });
   return html`
     <div class="bar">
-      <div class="seg" role="group" aria-label="Team">
-        ${['away', 'home'].map((s) => html`<button type="button" aria-pressed=${side === s} onClick=${() => setSide(s)}>${game[s].abbrev}</button>`)}
-      </div>
+      <${Switch} label="Team" options=${['away', 'home'].map((s) => [s, game[s].abbrev])} value=${side} onPick=${setSide} />
       ${fantasy && html`<span class="meta"><span class="you">■</span> You <span class="opp">■</span> Opp</span>`}
     </div>
     <div class="table-scroll"><table class="list skaters">
-      <thead><tr><th scope="col">Skater</th>${cols.map(([key, label]) => html`<th scope="col" class="n"
-        aria-sort=${sort.key === key ? (sort.desc ? 'descending' : 'ascending') : undefined}>
-        <button type="button" class=${`sort ${sort.key === key ? 'on' : ''}`} onClick=${() => tap(key)}>${label}${sort.key === key ? (sort.desc ? '▾' : '▴') : ''}</button></th>`)}</tr></thead>
+      <thead><tr><th scope="col">Skater</th>${cols.map(([key, label]) => html`<${SortHead} id=${key} label=${label} cls="n" sort=${sort} onSort=${tap} />`)}</tr></thead>
       <tbody>${skaters.map((p) => html`<tr class=${p.owner ? `tint-${p.owner}` : ''}>
-        <th scope="row"><${PlayerLink} id=${p.id}>${p.name}</${PlayerLink}><span class="pos">${POSITION[p.position] || p.position || ''}</span></th>
+        <th scope="row"><${PlayerName} id=${p.id} name=${p.name} positions=${p.position} /></th>
         ${cols.map(([key]) => html`<td class=${`n ${key === 'fantasy' ? 'strong' : ''}`}>${skaterCell(p, key)}</td>`)}
       </tr>`)}</tbody>
     </table></div>
     <table class="list fixed box">
       <thead><tr><th scope="col">Goalie</th><th scope="col" class="n">SA</th><th scope="col" class="n">SV</th><th scope="col" class="n">GA</th><th scope="col" class="n">SV%</th>${fantasy && html`<th scope="col" class="n">FP</th>`}</tr></thead>
       <tbody>${goalies.length ? goalies.map((p) => html`<tr class=${p.owner ? `tint-${p.owner}` : ''}>
-        <th scope="row"><${PlayerLink} id=${p.id}>${p.name}</${PlayerLink}><span class="pos">G</span>${p.decision ? html` <span class="meta">${p.decision}</span>` : ''}</th>
+        <th scope="row"><${PlayerName} id=${p.id} name=${p.name} positions="G" />${p.decision ? html` <span class="meta">${p.decision}</span>` : ''}</th>
         <td class="n">${p.shots_against}</td><td class="n">${p.saves}</td><td class="n">${p.goals_against}</td>
         <td class="n">${p.shots_against ? (p.saves / p.shots_against).toFixed(3).replace(/^0/, '') : ''}</td>
         ${fantasy && html`<td class="n strong">${f2(p.fantasy)}</td>`}</tr>`)
@@ -574,10 +548,7 @@ function Plays({ game }) {
   }
   return html`
     <div class="bar plays-bar">
-      ${fantasy ? html`<div class="seg" role="group" aria-label="Whose plays">
-        ${[['all', 'All'], ['me', 'Mine'], ['opp', 'Opponent']].map(([id, label]) => html`
-          <button type="button" aria-pressed=${scope === id} onClick=${() => setScope(id)}>${label}</button>`)}
-      </div>` : html`<span></span>`}
+      ${fantasy ? html`<${Switch} label="Whose plays" options=${[['all', 'All'], ['me', 'Mine'], ['opp', 'Opponent']]} value=${scope} onPick=${setScope} />` : html`<span></span>`}
       <button type="button" class="btn small" aria-expanded=${menu} aria-haspopup="true" onClick=${() => setMenu(!menu)}>
         Filter${off.size ? html` <span class="badge">${TYPES.length - off.size}</span>` : ''}</button>
       ${menu && html`<div class="type-menu" role="dialog" aria-label="Event types">
@@ -614,8 +585,8 @@ function Lines({ gameId, league, live, fantasy }) {
   usePoll(async () => {
     try { const got = await api.lines(league, gameId); setData(got); setError(null); return got; } catch (e) { setError(e.message); throw e; }
   }, [league, gameId], () => live);
-  if (error) return html`<div class="error" role="alert">${error}</div>`;
-  if (!data) return html`<div class="empty">Loading…</div>`;
+  if (error) return html`<${Problem}>${error}</${Problem}>`;
+  if (!data) return html`<${Loading} />`;
   if (!data.teams || !data.teams.length) return html`<div class="empty">No lines yet: the time-on-ice reports start with the game.</div>`;
   const t = data.teams[Math.min(team, data.teams.length - 1)];
   const w = t.windows[win];
@@ -626,13 +597,8 @@ function Lines({ gameId, league, live, fantasy }) {
     <td class="n">${mmss(u.shared)}</td></tr>`;
   return html`
     <div class="bar">
-      <div class="seg" role="group" aria-label="Team">
-        ${data.teams.map((x, i) => html`<button type="button" aria-pressed=${i === team} onClick=${() => setTeam(i)}>${x.team}</button>`)}
-      </div>
-      <div class="seg" role="group" aria-label="Window">
-        <button type="button" aria-pressed=${win === 'recent'} onClick=${() => setWin('recent')}>Last 10m</button>
-        <button type="button" aria-pressed=${win === 'game'} onClick=${() => setWin('game')}>Game</button>
-      </div>
+      <${Switch} label="Team" options=${data.teams.map((x, i) => [i, x.team])} value=${team} onPick=${setTeam} />
+      <${Switch} label="Window" options=${[['recent', 'Last 10m'], ['game', 'Game']]} value=${win} onPick=${setWin} />
     </div>
     <table class="list fixed lines">
       <thead><tr><th scope="col" style="width: 44px">Unit</th><th scope="col">Players</th><th scope="col" class="n" style="width: 66px">Shared</th></tr></thead>
@@ -671,7 +637,7 @@ export function Game({ league, gameId, view, embedded }) {
       <span class="dim">${dayLabel(game && game.date)}${game ? ` · ${game.away.abbrev} @ ${game.home.abbrev}` : ''}</span>
       <span></span>
     </header>`}
-    ${error && html`<div class="error" role="alert">${error}</div>`}
+    ${error && html`<${Problem}>${error}</${Problem}>`}
     ${game && html`<section class="scoreboard" aria-label="Score">
       ${goal && html`<span class="goal-flash" aria-hidden="true"></span>`}
       <div class="side"><${Logo} abbr=${game.away.abbrev} big /><span class="nm"><span class="ab"><span class=${lead === 'home' ? 'dim2' : ''}>${game.away.abbrev}</span><${SituationTag} g=${game} team=${game.away.abbrev} now=${now} /></span><span class="meta">Away</span></span></div>
@@ -680,11 +646,9 @@ export function Game({ league, gameId, view, embedded }) {
         <span class="st-sub">${goal ? html`<span class="goal-badge">GOAL</span>` : strength && html`<span class="strength">${strength}</span>`}</span></div>
       <div class="side right"><span class="nm"><span class="ab"><${SituationTag} g=${game} team=${game.home.abbrev} now=${now} /><span class=${lead === 'away' ? 'dim2' : ''}>${game.home.abbrev}</span></span><span class="meta">Home</span></span><${Logo} abbr=${game.home.abbrev} big /></div>
     </section>`}
-    <nav class="game-views" aria-label="Game views">
-      ${VIEWS.map(([id, label]) => html`<a href=${`#/game/${gameId}/${id}`} aria-current=${id === view ? 'page' : undefined}>${label}</a>`)}
-    </nav>
+    <${PageTabs} label="Game views" tabs=${VIEWS} value=${view} href=${(id) => `#/game/${gameId}/${id}`} />
     <main class="screen">
-      ${!game ? (!error && html`<div class="empty">Loading…</div>`)
+      ${!game ? (!error && html`<${Loading} />`)
         : view === 'box' ? html`<${Box} game=${game} league=${league} />`
           : view === 'plays' ? html`<${Plays} game=${game} />`
             : view === 'lines' ? html`<${Lines} gameId=${gameId} league=${league} live=${live} fantasy=${game.fantasy !== false} />`

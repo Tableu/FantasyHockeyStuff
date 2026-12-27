@@ -93,6 +93,7 @@ class Book:
                 s = waiting.get(slot, []).pop(0) if waiting.get(slot) else None
                 cells.append({"slot": slot, "player_id": None if s is None else s["player_id"],
                               "player": None if s is None else s["player"], "pts": None if s is None else s["pts"],
+                              "status": s and b.players.get(s["player_id"], {}).get("status"),
                               "rental": s is not None and s["player_id"] in rentals,
                               "ghost": s is not None and s["player_id"] in rentals - my_rentals})
             # Held but not started: who plays that night (most points first), then who does not.
