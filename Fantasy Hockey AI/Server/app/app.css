@@ -263,8 +263,8 @@ pre.lines { margin: 0; padding: 8px 12px; background: var(--ground-2); border-bo
 .proj { font-style: italic; color: var(--text-2); }
 .proj.word { font-size: 10px; font-weight: 500; text-transform: none; letter-spacing: 0; }
 .points { display: inline-flex; flex-direction: column; font-family: var(--mono); }
-.points > .proj { font-weight: 500; }
-.points > .sm { font-size: 11px; font-weight: 400; }
+.points > .proj { font-weight: 400; }
+.points > .sm { font-size: 11.5px; }
 .points > .dim { color: var(--text-3); }
 .pcell { display: flex; align-items: center; gap: 7px; min-width: 0; }
 .pcol { min-width: 0; display: flex; flex-direction: column; align-items: flex-start; line-height: 1.25; }
@@ -768,6 +768,7 @@ table.h2h th:last-child, table.h2h td:last-child { padding-right: 6px; }
 table.h2h thead th { position: sticky; top: 0; z-index: 2; background: var(--ground-3); color: var(--text-3); font-weight: 600; font-size: 10.5px; text-transform: uppercase; letter-spacing: .04em; height: 22px; padding-top: 0; padding-bottom: 0; }
 table.h2h thead th.you { color: var(--you); }
 table.h2h thead th.opp { color: var(--opp); }
+table.h2h thead .proj { color: inherit; font-size: 10.5px; font-weight: 600; }
 table.h2h .hd { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
 table.h2h .pos-col { width: 26px; padding: 0; text-align: center; font-size: 9.5px; font-weight: 600; letter-spacing: -.04em; color: var(--text-3); overflow: visible; }
 table.h2h tbody.grp + tbody.grp tr:first-child td { border-top: 1px solid var(--rule-strong); }
@@ -780,6 +781,9 @@ table.h2h .pts { flex: none; font-family: var(--mono); font-size: 14px; font-wei
 .h2h-cell .points > :first-child { line-height: 17px; }
 .h2h-cell .points > .sm { line-height: 15px; }
 .h2h-cell.right .points { align-items: flex-start; }
+/* The totals: the projection beside the points, on the outside. */
+table.h2h tr.total .points { flex-direction: row; align-items: baseline; gap: 6px; }
+table.h2h tr.total td:first-child .points { flex-direction: row-reverse; }
 .h2h-cell:not(.right) .points { align-items: flex-end; }
 table.h2h .el { margin-left: 5px; font-size: 11px; font-weight: 500; color: var(--text-3); }
 table.h2h .el-l, table.h2h .pb-l { margin-left: 0; margin-right: 5px; }

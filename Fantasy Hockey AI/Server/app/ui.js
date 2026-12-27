@@ -200,13 +200,14 @@ export function SortHead({ id, label, sort, onSort, cls = '', style = '', title,
 
 // ---------- points ----------
 
-// What happened is upright; what is projected is slanted, muted and says "proj" (class `proj` for a
-// number that stands alone or in a column whose header says it). Points as they come: the projection
+// What happened is upright; what is projected is slanted and muted (class `proj`), with "proj" beside
+// it or in its column's header. Points as they come: the projection
 // alone before his game, then the real ones (`tone` you, opp or dim) with the projection small under
 // them. Chances are a plain % that says of what; expected stats (xG, xFP/g) are of games played, so upright.
+// Under a column header that says it ("Pts · proj", the user, 2026-12-27), so no word on each row.
 export function Points({ real, proj, tone = '' }) {
-  if (real === '') return html`<span class="points">${proj !== '' && html`<span class="proj">${proj}</span><span class="proj sm">proj</span>`}</span>`;
-  return html`<span class="points"><span class=${tone}>${real}</span>${proj !== '' && html`<span class="proj sm">proj ${proj}</span>`}</span>`;
+  const ahead = proj !== '' && html`<span class=${`proj ${real === '' ? '' : 'sm'}`} title="Projected"><span class="sr">projected </span>${proj}</span>`;
+  return html`<span class="points">${real !== '' && html`<span class=${tone}>${real}</span>`}${ahead}</span>`;
 }
 
 // ---------- messages ----------

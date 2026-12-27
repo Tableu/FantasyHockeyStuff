@@ -227,7 +227,7 @@ function playerCell(p, date, side, columns, past, wide) {
   }
   const pp = e.p_plays === null || e.p_plays === undefined ? null : Math.round(e.p_plays * 100);
   return { ...out, prob: bench || pp === null ? '' : `${pp}%`, probCls: pp !== null && pp < 90 && !bench ? 'warn' : '',
-    info: gameLine(game), proj: bench || e.xpts === null ? '' : f2(e.xpts) };
+    info: gameLine(game), proj: bench ? '' : e.xpts === null ? '–' : f2(e.xpts) };
 }
 
 // The Players view, each side's players paired row by row. The week: by their first position,
@@ -258,8 +258,13 @@ function HeadToHead({ h2h, day, wide }) {
     if (!e.counts) return t;
     return t + ((entry.state === 'ahead' ? e.xpts : e.points) || 0);
   }, 0);
+  // The day's projection beside its total, as the Overview has it: tonight's only, none is kept for a day gone.
+  const dayProj = (side) => {
+    const x = entry && entry.projected && entry.projected[side];
+    return x === null || x === undefined ? '' : f2(x);
+  };
   const sum = (side, tone) => (entry && entry.state === 'ahead' ? html`<${Points} real="" proj=${f2(total(side))} />`
-    : html`<${Points} real=${f2(total(side))} proj="" tone=${tone} />`);
+    : html`<${Points} real=${f2(total(side))} proj=${dayProj(side)} tone=${tone} />`);
   const pair = (ys, os) => Array.from({ length: Math.max(ys.length, os.length) }, (_, i) => [playerCell(ys[i], date, 'you', h2h.columns, past, wide), playerCell(os[i], date, 'opp', h2h.columns, past, wide)]);
   const rank = (p) => POSITIONS.indexOf(p.positions.split('/')[0]);
   // Plays that day: a game, and a slot that counts (a day ahead: anything but IR).
@@ -274,7 +279,10 @@ function HeadToHead({ h2h, day, wide }) {
     : [{ pos: '', rows: pair(byDay(shown('me').filter(plays)), byDay(shown('opp').filter(plays))) },
       { pos: '', bench: true, rows: pair(byDay(shown('me').filter((p) => !plays(p))), byDay(shown('opp').filter((p) => !plays(p)))) }]
       .filter((g) => g.rows.length);
-  const head = !date ? 'Week' : entry.state === 'today' ? 'Tonight' : shortDay(date);
+  // The points column's header says what the slanted numbers are, when there are any.
+  const slanted = html`<span class="proj word">proj</span>`;
+  const head = !date ? 'Week' : entry.state === 'ahead' ? html`${shortDay(date)} · ${slanted}`
+    : groups.some((g) => g.rows.some((r) => r.some((c) => c && c.proj))) ? html`Pts · ${slanted}` : shortDay(date);
   const cell = (c, right) => {
     if (!c) return html`<td></td>`;
     const pts = html`<span class="pts"><${Points} real=${c.real} proj=${c.proj} tone=${c.tone} /></span>`;
