@@ -222,8 +222,39 @@ export const Sh = ({ w, h }) => {
 export const ShPhoto = ({ size = 30 }) => html`<span class="photo sh" style=${`width: ${size}px; height: ${size}px`}></span>`;
 export const ShLogo = ({ big }) => html`<span class=${`logo-img sh ${big ? 'big' : ''}`}></span>`;
 // The same for a screen reader.
-export const Busy = () => html`<span class="sr" role="status">Loading…</span>`;
-export const Problem = ({ children }) => html`<div class="error" role="alert">${children}</div>`;
+export function Busy() {
+  useEffect(() => {
+    const me = {};
+    waiting.set(me, performance.now());
+    dispatchEvent(new Event('fh-waiting'));
+    return () => { waiting.delete(me); dispatchEvent(new Event('fh-waiting')); };
+  }, []);
+  return html`<span class="sr" role="status">Loading…</span>`;
+}
+
+// What has been on its way for SLOW_MS: a word over the shapes, one for the whole app, so nothing moves.
+const SLOW_MS = 4000;
+const waiting = new Map();       // each Busy on the page -> since when
+export function StillLoading() {
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    let timer = null;
+    const check = () => {
+      clearTimeout(timer);
+      const left = Math.min(...waiting.values()) + SLOW_MS - performance.now();     // none waiting: Infinity
+      setSlow(left <= 0);
+      if (left > 0 && left < Infinity) timer = setTimeout(check, left);
+    };
+    addEventListener('fh-waiting', check);
+    check();
+    return () => { clearTimeout(timer); removeEventListener('fh-waiting', check); };
+  }, []);
+  return slow ? html`<div class="still" role="status">Still loading</div>` : null;
+}
+
+// What went wrong; `onRetry`: asks again.
+export const Problem = ({ children, onRetry }) => html`<div class="error" role="alert"><span>${children}</span>
+  ${onRetry && html`<button type="button" class="btn small" onClick=${onRetry}>Try again</button>`}</div>`;
 
 // ---------- a player's or team's page ----------
 

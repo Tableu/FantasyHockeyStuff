@@ -9,6 +9,10 @@ export class ApiError extends Error {
   }
 }
 
+// A failure that may pass -- no connection, the server in trouble -- and says nothing against what a
+// screen already shows, unlike "no plan yet" or "no such player".
+export const passing = (error) => !error.status || error.status >= 500;
+
 // Whether the last data shown came from the app's saved copy (the server out of reach): every
 // listener hears the time it was saved, or null once an answer comes from the server again.
 const staleListeners = new Set();
@@ -69,20 +73,27 @@ function call(method, path, options = {}) {
   });
 }
 
+const GIVE_UP_MS = 45 * 1000;                 // a read no answer has come to by then has failed
+
 async function request(method, address, { body }) {
   let response;
+  const stop = new AbortController();
+  const timer = method === 'GET' ? setTimeout(() => stop.abort(), GIVE_UP_MS) : null;
   try {
     response = await fetch(address, {
       method,
       headers: body === undefined ? {} : { 'Content-Type': 'application/json' },
       body: body === undefined ? undefined : JSON.stringify(body),
       cache: 'no-store',
+      signal: stop.signal,
     });
   } catch (error) {
-    throw new ApiError(0, "Can't reach the server");
+    throw new ApiError(0, stop.signal.aborted ? 'The server took too long to answer' : "Can't reach the server");
+  } finally {
+    clearTimeout(timer);
   }
   if (!response.ok) {
-    let detail = `${response.status} ${response.statusText}`;
+    let detail = response.status >= 500 ? `The server had a problem (${response.status})` : `${response.status} ${response.statusText}`;
     let extra = null;
     try {
       const data = await response.json();

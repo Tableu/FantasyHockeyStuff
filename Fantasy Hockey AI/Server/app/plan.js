@@ -10,7 +10,7 @@
 // it now stands. The bench -- held but not starting -- is one row of counts, its players shown
 // beneath it only when opened. On a PC (`wide`) the picker is a panel beside the calendar.
 import { html, useState, useEffect, useRef } from './vendor/htm-preact-3.1.1.mjs';
-import { api, recall, remember, forgetAnswers } from './api.js';
+import { api, recall, remember, forgetAnswers, passing } from './api.js';
 import { useEscape, NoPlan, askRefresh } from './layout.js';
 import { store, PlayerLink, PlayerName, InjuryTag, isHurt, posLabel, Switch, Problem } from './ui.js';
 import { PlanShape, RowsShape } from './shapes.js';
@@ -103,13 +103,16 @@ function Sheet({ league, week, sheet, onClose, onDone, docked }) {
   const [busy, setBusy] = useState(false);
   const occupant = sheet.occupant;
 
-  useEffect(() => {
+  const readList = () => {
+    setError(null);
     api.picker(league, week, sheet.day, occupant && occupant.player_id, sheet.slot)
       .then(setList).catch((e) => setError(e.message));
-  }, []);
+  };
+  useEffect(readList, []);
 
   const choosePlayer = (f) => {
     setSel(f);
+    setError(null);
     setDrops(null);
     setDrop(undefined);
     api.drops(league, week, sheet.day, f.player_id, occupant && occupant.player_id)
@@ -148,7 +151,7 @@ function Sheet({ league, week, sheet, onClose, onDone, docked }) {
             ? `Free agents who can play ${sheet.slot === 'BN' ? 'any position' : `the ${sheet.slot} slot`} that night: the AI's picks first, then the most points that night. Week: the week's lineup points with the swap.`
             : `Free agents who can play the ${sheet.slot} slot and would start that night: the AI's picks first, then the most points that night. Week: the lineup points he adds this week.`}</span>
       </div>
-      ${error && html`<${Problem}>${error}</${Problem}>`}
+      ${error && html`<${Problem} onRetry=${!list ? readList : sel && !drops ? () => choosePlayer(sel) : null}>${error}</${Problem}>`}
       ${list && list.positions.length > 1 && html`
         <div class="filters"><span>Position</span>
           <${Switch} label="Position filter" options=${['All', ...list.positions].map((q) => [q, q])} value=${filter} onPick=${setFilter} /></div>`}
@@ -173,7 +176,7 @@ function Sheet({ league, week, sheet, onClose, onDone, docked }) {
       <div class="drops">
         <div class="drops-head">${sel ? html`Drop for <${PlayerLink} id=${sel.player_id} cls="named">${short(sel.player)}</${PlayerLink}> <span>· week gain with each</span>` : 'Pick a player for his drops'}</div>
         <div role="radiogroup" aria-label="Drop" class="drop-list">
-          ${sel && !drops && html`<${RowsShape} n=${4} />`}
+          ${sel && !drops && !error && html`<${RowsShape} n=${4} />`}
           ${drops && !drops.drops.length && html`<p class="foot">No drop fits: no moves left — take a pick out.</p>`}
           ${drops && drops.drops.map((d) => html`
             <button type="button" role="radio" aria-checked=${d.player_id === drop} onClick=${() => setDrop(d.player_id)}>
@@ -195,6 +198,7 @@ export function Plan({ league, version, wide }) {
   // The chip shown: a week plan's label, or 'mine' for your picks alone; A until changed, kept here.
   const [show, setShow] = useState(() => store.get('fh.plan.show') || 'A');
   const [error, setError] = useState(null);
+  const [tries, setTries] = useState(0);
   const [sheet, setSheet] = useState(null);
   const [busy, setBusy] = useState(false);
   const [benchOpen, setBenchOpen] = useState(false);     // the bench rows: closed until opened
@@ -212,9 +216,9 @@ export function Plan({ league, version, wide }) {
     setError(null);
     askWeek()
       .then((got) => { if (!gone && before === edits.current) setData(got); })
-      .catch((e) => { if (!gone && before === edits.current) { setData(null); setError(e); } });
+      .catch((e) => { if (!gone && before === edits.current) { if (!passing(e)) setData(null); setError(e); } });
     return () => { gone = true; };
-  }, [league, version, week, show]);
+  }, [league, version, week, show, tries]);
 
   useEffect(() => {
     let gone = false;
@@ -222,10 +226,11 @@ export function Plan({ league, version, wide }) {
     if (last) setSugg(last);
     askSugg()
       .then((got) => { if (!gone) setSugg(got); })
-      .catch(() => { if (!gone) setSugg(null); });     // the banner waits; the calendar stands alone
+      .catch((e) => { if (!gone && !passing(e)) setSugg(null); });     // the banner waits; the calendar stands alone
     return () => { gone = true; };
-  }, [league, version, week]);
+  }, [league, version, week, tries]);
 
+  const retry = () => setTries((n) => n + 1);
   const choose = (label) => { setShow(label); store.set('fh.plan.show', label); setSheet(null); };
   const edit = async (body) => {
     setBusy(true);
@@ -268,7 +273,7 @@ export function Plan({ league, version, wide }) {
       ? html`<${NoPlan} />`
       : error.status === 409
         ? html`${banner}<div class="empty">${error.message}</div>`
-        : html`<${Problem}>${error.message}</${Problem}>`;
+        : html`<${Problem} onRetry=${retry}>${error.message}</${Problem}>`;
   }
   if (!data) return html`<${PlanShape} wide=${wide} />`;
   const shown = data.shown;          // the plan drawn, or null: your picks
@@ -324,7 +329,7 @@ export function Plan({ league, version, wide }) {
     </div>`}
     <p class="plan-proj proj">All points here are projected.</p>
     ${data.no_plans && html`<div class="plan-none">${data.no_plans}</div>`}
-    ${error && html`<${Problem}>${error.message}</${Problem}>`}
+    ${error && html`<${Problem} onRetry=${retry}>${error.message}</${Problem}>`}
     ${!data.nights.length ? html`<div class="empty">No nights left to plan this week.</div>` : html`
     <div class="table-scroll">
       <table class="cal">

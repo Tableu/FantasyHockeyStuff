@@ -322,7 +322,7 @@ function Head({ data, failed, team, wide, onBack, from }) {
 // button; `nav`: the app's bottom tabs on a phone; `covered`: another page is over this one.
 export function TeamPage({ league, team, game, view, version, wide, from, onBack, nav, covered }) {
   useEscape(true, onBack);
-  const [data, error] = useAnswer(() => api.team(league, team), [league, team, version]);
+  const [data, error, retry] = useAnswer(() => api.team(league, team), [league, team, version]);
   const [tab, setTab] = useState(game ? 'games' : 'overview');
   // What each tab was left on, kept while the page is open.
   const [span, setSpan] = useState('season');
@@ -346,11 +346,13 @@ export function TeamPage({ league, team, game, view, version, wide, from, onBack
         : shown === 'players' ? html`<${Players} data=${data} wide=${wide} kind=${kind} setKind=${setKind} sorts=${sorts}
             setSort=${(k, s) => setSorts({ ...sorts, [k]: s })} />`
           : html`<${Games} data=${data} wide=${wide} look=${look} setLook=${(change) => setLook({ ...look, ...change })} />`);
-  const body = error ? html`<${Problem}>${error.status === 404 ? 'No such team.' : error.message}</${Problem}>` : !data ? html`<${PageShape} wide=${wide} shown=${shown} tabs=${tabs} overview=${overviewShape(!!league, place)} groups=${GROUPS_HELD} />` : null;
+  const trouble = error && html`<${Problem} onRetry=${error.status === 404 ? null : retry}>${error.status === 404 ? 'No such team.' : error.message}</${Problem}>`;
+  const body = error && !data ? trouble : !data ? html`<${PageShape} wide=${wide} shown=${shown} tabs=${tabs} overview=${overviewShape(!!league, place)} groups=${GROUPS_HELD} />` : null;
   const opened = game && html`<${Game} key=${game} league=${league} gameId=${game} view=${view} embedded=${wide} from=${place} onBack=${closeGame}
     onView=${(v) => replaceHash(gameHref(team, game, v))} />`;
   return html`<div class=${`pl-page ${wide ? 'wide' : ''}`} role="dialog" inert=${covered} aria-label=${(TEAMS[team] || [team])[0]}>
-    <${Head} data=${data} failed=${!!error} team=${team} onBack=${onBack} wide=${wide} from=${from} />
+    <${Head} data=${data} failed=${!!error && !data} team=${team} onBack=${onBack} wide=${wide} from=${from} />
+    ${data && trouble}
     ${wide ? body || html`<div class="pl-cols">
         <div class="pl-left"><${Overview} data=${data} /></div>
         <div class="pl-right">${bar}
@@ -359,7 +361,7 @@ export function TeamPage({ league, team, game, view, version, wide, from, onBack
             <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"></path></svg>All games</button></div>${opened}</div></div>`}
         </div>
       </div>`
-      : html`${!error && bar}<div class="pl-body" key=${shown}>${body || section}</div>${nav}
+      : html`${!(error && !data) && bar}<div class="pl-body" key=${shown}>${body || section}</div>${nav}
         ${game && html`<div class="tm-game">${opened}</div>`}`}
   </div>`;
 }

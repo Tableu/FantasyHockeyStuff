@@ -6,7 +6,7 @@
 // first -- the week's points, or one day from the day picker as cards, each with his portrait. The
 // scores are the platform's (the server keeps them a minute), so this polls once a minute while
 // the app is on screen. On a PC the Overview's league week is a column beside the rest (.two-col).
-import { html, useState, useEffect } from './vendor/htm-preact-3.1.1.mjs';
+import { html, useState, useEffect, useRef } from './vendor/htm-preact-3.1.1.mjs';
 import { api, recall } from './api.js';
 import { DayPicker, dayName, shortDay } from './layout.js';
 import { store, Photo, PlayerLink, InjuryTag, Points, posLabel, fullName, Switch, Toggle, Problem } from './ui.js';
@@ -87,6 +87,8 @@ export function Matchup({ league, version, wide }) {
   const [data, setData] = useState(() => recall(() => api.matchup(league), playing));
   const [h2h, setH2h] = useState(() => (data ? recall(() => api.matchupPlayers(league)) : null));
   const [error, setError] = useState(null);
+  const [noPlayers, setNoPlayers] = useState(null);     // why the head-to-head could not be read
+  const again = useRef(() => {});
   // The view (kept on this device; Players first, as the design) and the Players view's span.
   const [view, setView] = useState(() => store.get('fh.matchup.view') || 'players');
   const [day, setDay] = useState('today');    // 'today' (the default) or a date: that day; null: the week
@@ -95,8 +97,9 @@ export function Matchup({ league, version, wide }) {
     let gone = false;
     const load = () => Promise.all([
       api.matchup(league).then((got) => { if (!gone) { setData(got); setError(null); } }),
-      api.matchupPlayers(league).then((got) => { if (!gone) setH2h(got); }).catch(() => { if (!gone) setH2h(null); }),
+      api.matchupPlayers(league).then((got) => { if (!gone) { setH2h(got); setNoPlayers(null); } }).catch((e) => { if (!gone) setNoPlayers(e); }),
     ]).catch((e) => { if (!gone) setError(e); });
+    again.current = () => { setError(null); setNoPlayers(null); load(); };
     load();
     const timer = setInterval(() => { if (document.visibilityState === 'visible') load(); }, EVERY_MS);
     const onShow = () => { if (document.visibilityState === 'visible') load(); };
@@ -104,7 +107,8 @@ export function Matchup({ league, version, wide }) {
     return () => { gone = true; clearInterval(timer); document.removeEventListener('visibilitychange', onShow); };
   }, [league, version]);
 
-  if (error && !data) return html`<div class=${error.status === 409 ? 'empty' : 'error'} role="alert">${error.message}</div>`;
+  const retry = () => again.current();
+  if (error && !data) return error.status === 409 ? html`<div class="empty" role="alert">${error.message}</div>` : html`<${Problem} onRetry=${retry}>${error.message}</${Problem}>`;
   if (!data) return html`<${MatchupShape} view=${view} />`;
   if (!data.available) return html`<div class="empty">${data.reason}</div>`;
   const { you, opp } = data;
@@ -136,7 +140,7 @@ export function Matchup({ league, version, wide }) {
     </div>`}
   </div>`;
   const scoreHead = html`
-    ${error && html`<${Problem}>${error.message}</${Problem}>`}
+    ${error && html`<${Problem} onRetry=${retry}>${error.message}</${Problem}>`}
     <section class="week-score" aria-label="Week score">
       <div class="ws-top"><span>Week ${data.period} · ${dayLabel(data.first_day)}–${dayLabel(data.last_day).split(' ').slice(1).join(' ')}</span>
         <span>${daysLeft === 0 ? 'last day' : daysLeft === 1 ? '1 day left' : `${daysLeft} days left`}</span></div>
@@ -155,7 +159,7 @@ export function Matchup({ league, version, wide }) {
       ${pwin === null && html`<div class="ws-foot"><span class="dim">lead ${sg(lead)}</span><span class="dim">No P(win) yet: refresh for this week's plan.</span></div>`}
     </section>`;
   if (view === 'players') {
-    return html`${scoreHead}${bar}${h2h ? html`<${HeadToHead} h2h=${h2h} day=${day} wide=${wide} />` : html`<${HeadToHeadShape} />`}`;
+    return html`${scoreHead}${bar}${h2h ? html`<${HeadToHead} h2h=${h2h} day=${day} wide=${wide} />` : noPlayers ? !error && html`<${Problem} onRetry=${retry}>${noPlayers.message}</${Problem}>` : html`<${HeadToHeadShape} />`}`;
   }
   return html`${scoreHead}${bar}<div class="two-col">
     <div class="two-main">

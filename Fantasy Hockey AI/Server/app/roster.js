@@ -92,7 +92,7 @@ function Group({ wide, group, columns, span, sort, onSort, perGame }) {
 
 // Full names on a PC (`wide`), an initial and last name on a phone.
 export function Roster({ league, version, wide }) {
-  const [data, error] = useAnswer(() => api.roster(league), [league, version]);
+  const [data, error, retry] = useAnswer(() => api.roster(league), [league, version]);
   // The sort: {key, desc}, or null for the roster's order; kept on this device.
   const [sort, setSort] = useState(() => {
     try { return JSON.parse(store.get('fh.roster.sort')) || null; } catch (_) { return null; }
@@ -108,10 +108,10 @@ export function Roster({ league, version, wide }) {
     store.set('fh.roster.sort', JSON.stringify(next));
   };
 
-  if (error) {
+  if (error && !data) {
     return error.status === 404
       ? html`<${NoPlan} />`
-      : html`<${Problem}>${error.message}</${Problem}>`;
+      : html`<${Problem} onRetry=${retry}>${error.message}</${Problem}>`;
   }
   if (!data) return html`<${RosterShape} />`;
   // The whole roster in two groups, as the design, so a sort ranks everyone you hold.
@@ -120,6 +120,7 @@ export function Roster({ league, version, wide }) {
     { name: 'Goalies', goalie: true, rows: all.filter((r) => r.goalie) }].filter((g) => g.rows.length);
   const span = Math.max(...groups.map((g) => heads(g.goalie, groupColumns(g, data.columns)).length));
   return html`
+    ${error && html`<${Problem} onRetry=${retry}>${error.message}</${Problem}>`}
     <div class="bar start">
       <${Toggle} on=${perGame} onFlip=${flipPerGame} title="Show the stats per game">Per game</${Toggle}>
     </div>

@@ -156,8 +156,9 @@ const moving = (g) => LIVE.has(g.state) || (!DONE.has(g.state) && new Date(g.sta
 const lastGames = (league, day) => recall(() => api.games(league, day === 'today' ? undefined : day), (got) => got.games.some(moving));
 
 // Polls `load` every 5 s while `live()` says a game is on, else every minute; at once when the
-// app comes back on screen.
+// app comes back on screen, or when the function it returns is called (Try again).
 function usePoll(load, deps, live) {
+  const again = useRef(() => {});
   useEffect(() => {
     let gone = false, timer = null;
     const tick = async () => {
@@ -166,10 +167,12 @@ function usePoll(load, deps, live) {
       if (!gone) timer = setTimeout(tick, live(data) ? LIVE_EVERY_MS : IDLE_EVERY_MS);
     };
     const onShow = () => { if (document.visibilityState === 'visible') { clearTimeout(timer); tick(); } };
+    again.current = () => { clearTimeout(timer); tick(); };
     tick();
     document.addEventListener('visibilitychange', onShow);
     return () => { gone = true; clearTimeout(timer); document.removeEventListener('visibilitychange', onShow); };
   }, deps);
+  return () => again.current();
 }
 
 // ---------- the games list and the goal feed ----------
@@ -341,7 +344,7 @@ export function Games({ league, version, wide, selected, view }) {
     api.gamesWeek(league).then((got) => setWeek(got.week)).catch(() => setWeek(null));
   }, [league, version]);
 
-  usePoll(async () => {
+  const ask = usePoll(async () => {
     try {
       // The goal feed is today's alone.
       const [g, gl] = await Promise.all([api.games(league, today ? undefined : day), today ? api.goals(league) : null]);
@@ -353,6 +356,7 @@ export function Games({ league, version, wide, selected, view }) {
     }
   }, [league, version, day], (g) => !!g && g.games.some((x) => LIVE.has(x.state)));
 
+  const retry = () => { setError(null); ask(); };
   const live = games && games.games.some((x) => LIVE.has(x.state));
   const now = useNow(!!live);
   const count = games ? `${games.games.length} game${games.games.length === 1 ? '' : 's'}` : '';
@@ -370,7 +374,7 @@ export function Games({ league, version, wide, selected, view }) {
           ${picker || html`<${DayShape} day=${day} />`}
           ${live ? html`<span class="live-tag"><span class="dot"></span>Live · 5s</span>` : html`<span class="dim games-count">${count}</span>`}
         </header>
-        ${error && html`<${Problem}>${error}</${Problem}>`}
+        ${error && html`<${Problem} onRetry=${retry}>${error}</${Problem}>`}
         ${!games ? !error && html`<${GameCardsShape} n=${expected} />` : !games.games.length ? html`<div class="empty">${none}</div>`
           : html`<div class="game-grid">${games.games.map((g) => card(g, `#/game/${g.id}/${view || 'summary'}`, g.id === selected, now, goalOf(g.id, now)))}</div>`}
       </section>
@@ -385,7 +389,7 @@ export function Games({ league, version, wide, selected, view }) {
   return html`
     <div class="games-bar">${picker || html`<${DayShape} day=${day} />`}<span class="dim">${count}</span></div>
     <main class=${`screen games-screen ${today ? '' : 'no-feed'}`}>
-      ${error && html`<${Problem}>${error}</${Problem}>`}
+      ${error && html`<${Problem} onRetry=${retry}>${error}</${Problem}>`}
       ${!games ? !error && html`<${GameCardsShape} n=${expected} />` : !games.games.length ? html`<div class="empty">${none}</div>` : html`
       <div class="game-grid">
         ${games.games.map((g) => card(g, `#/game/${g.id}/summary`, false, now, goalOf(g.id, now)))}
@@ -605,10 +609,11 @@ function Lines({ gameId, league, live, fantasy }) {
   const [error, setError] = useState(null);
   const [team, setTeam] = useState(1);
   const [win, setWin] = useState('recent');
-  usePoll(async () => {
+  const ask = usePoll(async () => {
     try { const got = await api.lines(league, gameId); setData(got); setError(null); return got; } catch (e) { setError(e.message); throw e; }
   }, [league, gameId], () => live);
-  if (error) return html`<${Problem}>${error}</${Problem}>`;
+  const retry = () => { setError(null); ask(); };
+  if (error && !data) return html`<${Problem} onRetry=${retry}>${error}</${Problem}>`;
   if (!data) return html`<${LinesShape} />`;
   if (!data.teams || !data.teams.length) return html`<div class="empty">No lines yet: the time-on-ice reports start with the game.</div>`;
   const t = data.teams[Math.min(team, data.teams.length - 1)];
@@ -648,11 +653,11 @@ export function Game({ league, gameId, view, embedded, onView, onBack, from }) {
   const [game, setGame] = useState(() => recall(() => api.game(league, gameId), moving));
   const [error, setError] = useState(null);
   const [goalOf, seeGoals] = useGoalFlash();
-  usePoll(async () => {
+  const ask = usePoll(async () => {
     try { const got = await api.game(league, gameId); setGame(got); setError(null); seeGoals([got]); return got; } catch (e) { setError(e.message); throw e; }
   }, [league, gameId], (g) => !!g && !DONE.has(g.state));
   const [known] = useState(() => (game ? null : knownGame(Number(gameId))));
-  const board = game || (!error && known);          // the scoreboard's: the game, or what its card said
+  const board = game || known;          // the scoreboard's: the game, or what its card said
   const live = !!game && LIVE.has(game.state);
   const now = useNow(live);
   const goal = game && goalOf(game.id, now);
@@ -665,7 +670,7 @@ export function Game({ league, gameId, view, embedded, onView, onBack, from }) {
       <span class="dim">${board ? `${dayLabel(board.date)} · ${board.away.abbrev} @ ${board.home.abbrev}` : !error && html`<span class="late"><${Sh} w=${130} /></span>`}</span>
       <span></span>
     </header>`}
-    ${error && html`<${Problem}>${error}</${Problem}>`}
+    ${error && html`<${Problem} onRetry=${() => { setError(null); ask(); }}>${error}</${Problem}>`}
     ${!board && !error && html`<${ScoreboardShape} />`}
     ${board && html`<section class="scoreboard" aria-label="Score">
       ${goal && html`<span class="goal-flash" aria-hidden="true"></span>`}

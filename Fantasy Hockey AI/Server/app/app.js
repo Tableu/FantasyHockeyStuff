@@ -13,7 +13,7 @@ import { Games, Game } from './games.js';
 import { Matchup } from './matchup.js';
 import { PlayerPage } from './player.js';
 import { TeamPage } from './team.js';
-import { store, teamPlace, Problem, ThemeSwitch } from './ui.js';
+import { store, teamPlace, StillLoading, Problem, ThemeSwitch } from './ui.js';
 import { TabShape, LogShape, MoreShape } from './shapes.js';
 import { useWide, useEscape, REFRESH_EVENT } from './layout.js';
 
@@ -290,15 +290,14 @@ function RefreshLog({ version }) {
   const [error, setError] = useState(null);
   const [open, setOpen] = useState(null);
   const [lines, setLines] = useState({});
-  useEffect(() => {
-    api.jobs().then((got) => { setJobs(got); setError(null); }).catch((e) => setError(e.message));
-  }, [version]);
+  const read = () => { setError(null); api.jobs().then(setJobs).catch((e) => setError(e.message)); };
+  useEffect(read, [version]);
   const toggle = (job) => {
     if (open === job.id) { setOpen(null); return; }
     setOpen(job.id);
     api.job(job.id, 0).then((got) => setLines((all) => ({ ...all, [job.id]: got.lines }))).catch((e) => setError(e.message));
   };
-  if (error) return html`<div class="error">${error}</div>`;
+  if (error) return html`<${Problem} onRetry=${read}>${error}</${Problem}>`;
   if (!jobs) return html`<${LogShape} />`;
   if (!jobs.length) return html`<div class="empty">No refresh since the server started.</div>`;
   return html`<div>${jobs.map((job) => {
@@ -609,6 +608,7 @@ function App() {
     addEventListener(REFRESH_EVENT, on);
     return () => removeEventListener(REFRESH_EVENT, on);
   }, []);
+  const askStatus = () => { setError(null); loadStatus(league); };
   const closeJob = () => { tracking.current = null; setJob(null); };
   // A league added: shown, and its first read and plan followed.
   const added = (name, started) => {
@@ -672,10 +672,10 @@ function App() {
         <${Header} status=${status} league=${league} onLeague=${chooseLeague} job=${job} onRefresh=${refresh} now=${now} wide=${wide} tab=${tab} fantasy=${fantasy} onAdd=${openAdd} />
         <${JobStrip} job=${job} onClose=${closeJob} />
         <${StaleBanner} savedAt=${savedAt} />
-        ${error && !savedAt && html`<${Problem}>${error}</${Problem}>`}
+        ${error && !savedAt && html`<${Problem} onRetry=${status ? null : askStatus}>${error}</${Problem}>`}
         <main class=${`screen ${fill ? 'fill' : ''}`} ref=${screen}>
           <${Guard} key=${`${league}/${games ? 'games' : tab}`}>
-          ${!status ? html`<${TabShape} tab=${opening} wide=${wide} />`
+          ${!status ? !error && html`<${TabShape} tab=${opening} wide=${wide} />`
             : games ? html`<${Games} league=${league} version=${version} wide selected=${route.game || null} view=${route.view || 'summary'} />`
               : tab === 'more' ? html`<${More} status=${status} league=${league} onLeague=${chooseLeague} version=${version} onLogout=${logout} onRefresh=${refresh} running=${running} onAdd=${openAdd} onRemove=${remove} />`
                 : tab === 'players' ? html`<${Players} league=${league} version=${version} wide />`
@@ -707,12 +707,12 @@ function App() {
     <${Header} status=${status} league=${league} onLeague=${chooseLeague} job=${job} onRefresh=${refresh} now=${now} wide=${wide} tab=${tab} fantasy=${fantasy} onAdd=${openAdd} />
     <${JobStrip} job=${job} onClose=${closeJob} />
     <${StaleBanner} savedAt=${savedAt} />
-    ${error && !savedAt && html`<${Problem}>${error}</${Problem}>`}
+    ${error && !savedAt && html`<${Problem} onRetry=${status ? null : askStatus}>${error}</${Problem}>`}
     <main class="screen" ref=${screen}>
       ${pull > 0 && html`<div class="pull" style=${`height: ${pull}px`} aria-hidden="true">
         <span>${pull >= PULL_PX ? 'Release to refresh' : 'Pull to refresh'}</span></div>`}
       <${Guard} key=${`${league}/${tab}`}>
-      ${!status ? html`<${TabShape} tab=${opening} wide=${wide} />`
+      ${!status ? !error && html`<${TabShape} tab=${opening} wide=${wide} />`
         : tab === 'more'
         ? html`<${More} status=${status} league=${league} onLeague=${chooseLeague} version=${version} onLogout=${logout} onRefresh=${refresh} running=${running} onAdd=${openAdd} onRemove=${remove} />`
         : tab === 'roster' && league
@@ -729,7 +729,7 @@ function App() {
   </div>${page(tabs)}`;
 }
 
-render(html`<${App} />`, document.getElementById('root'));
+render(html`<${App} /><${StillLoading} />`, document.getElementById('root'));
 
 if ('serviceWorker' in navigator) {
   // A new version's worker takes over (it skips waiting) while this page shows the old files:

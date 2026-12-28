@@ -119,7 +119,7 @@ function FilterPanel({ data, filter, setFilter, count, onClose, wide }) {
 }
 
 export function Players({ league, version, wide }) {
-  const [data, error] = useAnswer(() => api.players(league), [league, version]);
+  const [data, error, retry] = useAnswer(() => api.players(league), [league, version]);
   const [filter, setFilter] = useState(NO_FILTER);
   const [open, setOpen] = useState(false);
   // The sort: {key, desc}, ROS high to low until a header is tapped; kept on this device.
@@ -130,7 +130,7 @@ export function Players({ league, version, wide }) {
   const [perGame, setPerGame] = useState(() => store.get('fh.players.perGame') === '1');
   useEscape(open, () => setOpen(false));
 
-  if (error) return error.status === 404 ? html`<${NoPlan} />` : html`<${Problem}>${error.message}</${Problem}>`;
+  if (error && !data) return error.status === 404 ? html`<${NoPlan} />` : html`<${Problem} onRetry=${retry}>${error.message}</${Problem}>`;
   if (!data) return html`<${PlayersShape} wide=${wide} />`;
 
   const cols = columnsOf(data.columns);
@@ -158,6 +158,7 @@ export function Players({ league, version, wide }) {
   ];
   const sortCol = cols.find((c) => c[0] === sort.key) || cols[2];
   const table = html`
+    ${error && html`<${Problem} onRetry=${retry}>${error.message}</${Problem}>`}
     <div class="fa-bar">
       <div class="fa-row">
         <button type="button" class=${`fbtn ${chips.length ? 'on' : ''}`} onClick=${() => setOpen(!open)} aria-haspopup="dialog" aria-expanded=${open}>

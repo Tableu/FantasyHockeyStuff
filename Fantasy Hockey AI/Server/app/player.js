@@ -356,8 +356,8 @@ function Head({ league, data, known, failed, onBack, wide, from }) {
     p.shoots && `${data.goalie ? 'Catches' : 'Shoots'} ${p.shoots}`].filter(Boolean).join(' · ');
   // An answer saved before the server sent his status itself has only the plan's.
   const status = p && ('status' in p ? p.status : word && word.status !== 'ACTIVE' && word.status);
-  if (!p && !failed) {
-    const held = headShape(wide ? 76 : 64);
+  if (!p && (known || !failed)) {
+    const held = failed ? {} : headShape(wide ? 76 : 64);
     // His league may list him elsewhere than the NHL does: then only the league's word will do.
     const at = known && (known.positions || (!league && known.position));
     const [plays, tint] = (known && TEAMS[known.team]) || ['', color];
@@ -405,7 +405,7 @@ function useTonight(data, league) {
 // `covered`: another page is over it; `onName`: told his name once it is known.
 export function PlayerPage({ league, id, version, wide, from, onBack, nav, covered, onName }) {
   useEscape(true, onBack);
-  const [data, error] = useAnswer(() => api.player(league, id), [league, id, version]);
+  const [data, error, retry] = useAnswer(() => api.player(league, id), [league, id, version]);
   const [known] = useState(() => (data ? null : knownPlayer(Number(id))));
   const goalie = !!(known && known.goalie);
   const [tab, setTab] = useState('overview');
@@ -418,14 +418,16 @@ export function PlayerPage({ league, id, version, wide, from, onBack, nav, cover
   const section = data && (shown === 'overview' ? html`<${Overview} data=${data} live=${live} />`
     : shown === 'advanced' ? html`<${Advanced} data=${data} wide=${wide} span=${span} setSpan=${setSpan} />`
       : shown === 'log' ? html`<${GameLog} data=${data} />` : html`<${Career} data=${data} />`);
-  const body = error ? html`<${Problem}>${error.status === 404 ? 'No such player.' : error.message}</${Problem}>`
+  const trouble = error && html`<${Problem} onRetry=${error.status === 404 ? null : retry}>${error.status === 404 ? 'No such player.' : error.message}</${Problem}>`;
+  const body = error && !data ? trouble
     : !data ? html`<${PageShape} wide=${wide} shown=${shown} tabs=${tabs} overview=${overviewShape(!!league, goalie)} groups=${groupsHeld(goalie ? GOALIE_GROUPS : SKATER_GROUPS)} />` : null;
   return html`<div class=${`pl-page ${wide ? 'wide' : ''}`} role="dialog" inert=${covered} aria-label=${data ? data.player.name : 'Player'}>
-    <${Head} league=${league} data=${data} known=${known} failed=${!!error} onBack=${onBack} wide=${wide} from=${from} />
+    <${Head} league=${league} data=${data} known=${known} failed=${!!error && !data} onBack=${onBack} wide=${wide} from=${from} />
+    ${data && trouble}
     ${wide ? body || html`<div class="pl-cols">
         <div class="pl-left"><${Overview} data=${data} live=${live} /></div>
         <div class="pl-right">${bar}<div class="pl-body" key=${shown}>${section}</div></div>
       </div>`
-      : html`${!error && bar}<div class="pl-body" key=${shown}>${body || section}</div>${nav}`}
+      : html`${!(error && !data) && bar}<div class="pl-body" key=${shown}>${body || section}</div>${nav}`}
   </div>`;
 }
