@@ -222,32 +222,24 @@ export const Sh = ({ w, h }) => {
 export const ShPhoto = ({ size = 30 }) => html`<span class="photo sh" style=${`width: ${size}px; height: ${size}px`}></span>`;
 export const ShLogo = ({ big }) => html`<span class=${`logo-img sh ${big ? 'big' : ''}`}></span>`;
 // The same for a screen reader.
-export function Busy() {
-  useEffect(() => {
-    const me = {};
-    waiting.set(me, performance.now());
-    dispatchEvent(new Event('fh-waiting'));
-    return () => { waiting.delete(me); dispatchEvent(new Event('fh-waiting')); };
-  }, []);
-  return html`<span class="sr" role="status">Loading…</span>`;
-}
+export const Busy = () => html`<span class="sr busy" role="status">Loading…</span>`;
 
-// What has been on its way for SLOW_MS: a word over the shapes, one for the whole app, so nothing moves.
+// What has been on its way for SLOW_MS: a word over the shapes, one for the whole app, so nothing
+// moves. It looks at the page itself: a list each Busy joined and left kept one that was gone
+// (2026-12-27, live only, not reproduced in a test), and the word stayed up for good.
 const SLOW_MS = 4000;
-const waiting = new Map();       // each Busy on the page -> since when
 export function StillLoading() {
   const [slow, setSlow] = useState(false);
   useEffect(() => {
-    let timer = null;
-    const check = () => {
-      clearTimeout(timer);
-      const left = Math.min(...waiting.values()) + SLOW_MS - performance.now();     // none waiting: Infinity
-      setSlow(left <= 0);
-      if (left > 0 && left < Infinity) timer = setTimeout(check, left);
-    };
-    addEventListener('fh-waiting', check);
-    check();
-    return () => { clearTimeout(timer); removeEventListener('fh-waiting', check); };
+    const since = new WeakMap();
+    const timer = setInterval(() => {
+      const now = performance.now();
+      setSlow([...document.querySelectorAll('.busy')].some((e) => {
+        if (!since.has(e)) since.set(e, now);
+        return now - since.get(e) >= SLOW_MS;
+      }));
+    }, 250);
+    return () => clearInterval(timer);
   }, []);
   return slow ? html`<div class="still" role="status">Still loading</div>` : null;
 }
