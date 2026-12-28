@@ -129,6 +129,8 @@ export const api = {
   team: (league, abbr) => call('GET', `/team/${abbr}`, { league }),
   // Every team: standings, stats with ranks, this week's and next week's games.
   teams: (league) => call('GET', '/teams', { league }),
+  // Every NHL player: his season and last 10 games, and who holds him in the league.
+  nhlPlayers: (league) => call('GET', '/nhl-players', { league }),
   tonight: (league) => call('GET', '/tonight', { league }),
   suggestions: (league, week) => call('GET', '/suggestions', { league, query: { week } }),
   pick: (league, body) => call('POST', '/choices/pick', { league, body }),

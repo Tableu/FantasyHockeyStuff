@@ -47,6 +47,8 @@ league the caller's cookie doesn't link -- with {"add": true} when it links none
                                career, and in a league his owner, points and projections (playercard.py);
                                id = the database's or the NHL's;
                                works without a league. 404 for no such player, 503 with the database down
+    GET  /nhl-players          every NHL player: this season and his last 10 games, counts and ranked stats, and
+                               in a league who holds him (playerlist.py); works without a league
     GET  /teams                every team: standing, record, ranked stats, its games this fantasy week and
                                next, and in a league the fantasy points it allows (teamcard.py)
     GET  /team/{abbreviation}  one team's page (DET): its season and last ten against the other teams, lines,
@@ -132,6 +134,7 @@ import platforms  # noqa: E402
 import platforms.espn  # noqa: E402,F401
 import platforms.fleaflicker  # noqa: E402,F401
 import playercard  # noqa: E402
+import playerlist  # noqa: E402
 import teamcard  # noqa: E402
 import players as players_module  # noqa: E402
 import scheduled  # noqa: E402
@@ -673,6 +676,7 @@ def make_app(worker: Worker) -> FastAPI:
         today=lambda: worker.today() if worker.args.date else matchup_module.platform_today(worker.now()))
     cards = playercard.Cards()
     team_pages = teamcard.Teams(cards)
+    nhl_players = playerlist.Everyone(cards.files)
     plans_read = {}             # plan path -> (mtime, plan): the week's plans, read once each
 
     def read_plan(path):
@@ -769,6 +773,16 @@ def make_app(worker: Worker) -> FastAPI:
                 **cards.view(facts, today, configs[chosen.name].week_starts_on if chosen else "MON",
                              scoresets[chosen.name] if chosen else None, plan,
                              lambda nhl_id, team: live_games.headshot(nhl_id, team, today))}
+
+    @app.get("/nhl-players")
+    def get_nhl_players(league: str | None = None):
+        """Every NHL player's stats (playerlist.py), with who holds him in the caller's league."""
+        chosen = worker.league_or_none(league)
+        path = worker.newest_plan(chosen) if chosen else None
+        today = worker.today()
+        return {"league": chosen.name if chosen else None, "today": today.isoformat(),
+                "photos": live_games.mugs(today),
+                **nhl_players.view(nhl_players.players(today), read_plan(path) if path else None)}
 
     @app.get("/teams")
     def get_teams(league: str | None = None):

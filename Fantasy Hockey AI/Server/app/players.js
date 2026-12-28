@@ -1,4 +1,4 @@
-// The Players screen (redesign plan app-redesign.md, step 2): every free agent from GET /players
+// The Free agents screen (redesign plan app-redesign.md, step 2): every free agent from GET /players
 // (the newest plan) in one table -- FP, FP/g, ROS and GP for everyone, the skater columns, then the
 // goalie columns after a line -- best first by ROS; tap a header to sort by it (again to flip).
 // Per game shows the stats as rates.

@@ -76,14 +76,19 @@ STRENGTHS = {"ev": "EV", "pp": "PP", "sh": "SH"}
 TEAM_SUFFIX = re.compile(r"\(([A-Z]{2,3})\)\s*$")
 
 
+def mugs(day: dt.date) -> str:
+    """Where the season's headshots are: {this}{team}/{NHL id}.png."""
+    start = day.year if day.month >= 7 else day.year - 1
+    return f"https://assets.nhle.com/mugs/nhl/{start}{start + 1}/"
+
+
 def headshot(nhl_id, team, day: dt.date):
     """The NHL's photo of him for the season and team (assets.nhle.com, as score/now's mugshot
     links them); None without either. One just traded may have none under his new team yet: the
     app shows his initials when it cannot load."""
     if nhl_id is None or not team:
         return None
-    start = day.year if day.month >= 7 else day.year - 1
-    return f"https://assets.nhle.com/mugs/nhl/{start}{start + 1}/{team}/{int(nhl_id)}.png"
+    return f"{mugs(day)}{team}/{int(nhl_id)}.png"
 
 
 WATCH_LIVE_S = 20               # score/now's cache window, while a game is on or about to start

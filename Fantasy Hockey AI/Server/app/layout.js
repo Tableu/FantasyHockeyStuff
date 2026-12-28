@@ -5,7 +5,7 @@ import { recall, passing } from './api.js';
 
 export const WIDE_PX = 1024;
 
-// A refresh asked for from inside a screen (NoPlan's button); App runs it like a tap in More.
+// A refresh asked for from inside a screen (NoPlan's button); App runs it like a tap in Settings.
 export const REFRESH_EVENT = 'fh:refresh';
 export function askRefresh(mode = 'quick') {
   dispatchEvent(new CustomEvent(REFRESH_EVENT, { detail: { mode } }));

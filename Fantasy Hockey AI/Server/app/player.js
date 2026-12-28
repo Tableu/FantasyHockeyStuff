@@ -13,23 +13,25 @@ import { knownPlayer } from './known.js';
 
 // ---------- numbers ----------
 
-const missing = (x) => x === null || x === undefined;
+export const missing = (x) => x === null || x === undefined;
 const DASH = '—';
 const fixed = (d) => (x) => (missing(x) ? DASH : Number(x).toFixed(d));
-const f0 = fixed(0), f1 = fixed(1), f2 = fixed(2);
+export const f0 = fixed(0);
+export const f1 = fixed(1);
+export const f2 = fixed(2);
 const signed = (d) => (x) => {
   if (missing(x)) return DASH;
   const text = Math.abs(x).toFixed(d);
   return (Number(text) === 0 ? '' : x > 0 ? '+' : '−') + text;
 };
-const mmss = (seconds) => {
+export const mmss = (seconds) => {
   if (missing(seconds)) return DASH;
   const s = Math.round(seconds);
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 };
 const minutes = (m) => mmss(missing(m) ? m : m * 60);
 const savePct = (share) => (missing(share) ? DASH : share.toFixed(3).replace(/^0/, ''));
-const percentSave = (p) => savePct(missing(p) ? p : p / 100);
+export const percentSave = (p) => savePct(missing(p) ? p : p / 100);
 const ordinal = (n) => n + (n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th');
 const clockTime = (iso) => new Date(iso).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
 
@@ -53,7 +55,7 @@ const unstored = (scoring) => Object.keys(scoring || {}).filter((k) => scoring[k
 // The advanced stats by the server's names: label, how it is written, what it is, and how its
 // percentile reads: '' = high is good, 'low' = fewer is better (shown as 100 - percentile, so high
 // is always good), 'flat' = neither, 'luck' = cold or hot, not good or bad.
-const ADVANCED = {
+export const ADVANCED = {
   attempts_pg: ['Attempts/g', f2, 'Shot attempts per game (on goal, missed and blocked), all situations'],
   chances_pg: ['Chances/g', f2, 'Scoring chances he took per game, all situations'],
   high_danger_pg: ['High-danger/g', f2, 'High-danger chances he took per game, all situations'],

@@ -18,6 +18,10 @@ const PLAYERS = [
     const goalie = rowsOf(d.goalies).find((r) => r.id === id), row = goalie || rowsOf(d.skaters).find((r) => r.id === id);
     return row && { ...row, team: d.team, goalie: !!goalie };
   }],
+  [/^\/nhl-players\b/, (d, id) => {
+    const goalie = d.goalies.players.find((p) => p.id === id), p = goalie || d.skaters.players.find((x) => x.id === id);
+    return p && { name: p.name, team: p.team, position: p.position, status: p.status, goalie: !!goalie, photo: p.nhl_id && p.team ? `${d.photos}${p.team}/${p.nhl_id}.png` : null };
+  }],
   [/^\/(goals\b|games\/\d+(\?|$))/, (d, id) => {
     for (const g of d.goals || []) for (const p of [g.scorer, ...g.assists]) if (p.id === id) return { ...p, team: g.team };
     return null;

@@ -1,9 +1,9 @@
 // The phone app's shell (plan P0): header with the league, the day, how fresh each step is and
-// the gear to More; the running refresh's progress; the bottom tabs. Roster is roster.js (P1),
-// Players is players.js (redesign step 2), Plan is plan.js (redesign step 3: the Planner and AI in one), Games and a game's screens are games.js (P4),
+// the gear to Settings; the running refresh's progress; the bottom bar and its More menu. Roster is roster.js (P1),
+// Free agents is players.js (redesign step 2), Players nhlplayers.js, Plan is plan.js (redesign step 3: the Planner and AI in one), Games and a game's screens are games.js (P4),
 // Matchup is matchup.js (P5). Everything shown comes from the plan server (api.js);
-// nothing is computed here. A window WIDE_PX or wider (layout.js) gets the PC layout: the tabs as a
-// sidebar, and Games as a list, the chosen game and the goal feed side by side.
+// nothing is computed here. A window WIDE_PX or wider (layout.js) gets the PC layout: every screen in
+// a side menu, and Games as a list, the chosen game and the goal feed side by side.
 import { html, render, useState, useEffect, useRef, useCallback, useLayoutEffect, useErrorBoundary } from './vendor/htm-preact-3.1.1.mjs';
 import { api, onStale, recall, forgetAnswers } from './api.js';
 import { Roster } from './roster.js';
@@ -12,20 +12,36 @@ import { Plan } from './plan.js';
 import { Games, Game } from './games.js';
 import { Matchup } from './matchup.js';
 import { Teams, TeamsHold } from './teams.js';
+import { NhlPlayers, NhlPlayersHold } from './nhlplayers.js';
 import { PlayerPage } from './player.js';
 import { TeamPage } from './team.js';
-import { store, teamPlace, StillLoading, Problem, ThemeSwitch } from './ui.js';
+import { store, teamPlace, StillLoading, Problem, ThemeSwitch, PageTabs } from './ui.js';
 import { TabShape, LogShape, MoreShape } from './shapes.js';
 import { useWide, useEscape, REFRESH_EVENT } from './layout.js';
 
-const TABS = [
-  ['roster', 'Roster'], ['players', 'Players'], ['plan', 'Plan'], ['games', 'Games'], ['teams', 'Teams'], ['matchup', 'Matchup'],
-];
+// The screens, as the menus group them (plan navigation; the user's choice, 2026-12-27). On a phone the
+// first three are My team's tabs and the bar has My team, Matchup, Games and More, which lists them
+// all; on a PC they are all in the side menu.
+const FANTASY = [['roster', 'Roster'], ['agents', 'Free agents'], ['plan', 'Plan'], ['matchup', 'Matchup']];
+const NHL = [['games', 'Games'], ['teams', 'Teams'], ['players', 'Players']];
+const TABS = [...FANTASY, ...NHL];
+const MY_TEAM = FANTASY.slice(0, 3);
+const isMyTeam = (tab) => MY_TEAM.some(([id]) => id === tab);
 // The tabs that need a fantasy league (a plan): a browser with none sees the rest (2026-12-25).
-const FANTASY_TABS = new Set(['roster', 'players', 'plan', 'matchup']);
-const tabsFor = (fantasy) => TABS.filter(([id]) => fantasy || !FANTASY_TABS.has(id));
-// More is the header's gear (the redesign), not a tab.
-const ROUTES = [...TABS.map(([id]) => id), 'more'];
+const FANTASY_TABS = new Set(FANTASY.map(([id]) => id));
+// Settings is the header's gear, not a tab ("More" until the menu took the name; its address still works).
+const ROUTES = [...TABS.map(([id]) => id), 'settings'];
+const ICONS = {
+  roster: 'M8 3 3 6l2 5 2-1v11h10V10l2 1 2-5-5-3a4 4 0 0 1-8 0z',
+  agents: 'M15 20v-1a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v1M8.5 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM19 8v6M16 11h6',
+  plan: 'M5 5h14a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zM4 10h16M8 3v4M16 3v4',
+  matchup: 'M7 4h10v5a5 5 0 0 1-10 0zM7 5H4v2a3 3 0 0 0 3 3M17 5h3v2a3 3 0 0 1-3 3M12 14v4M8 21h8M10 18h4',
+  games: 'M4 5h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zM12 5v14M7 10v4M17 10v4',
+  teams: 'M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z',
+  players: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1',
+  menu: 'M4 6h16M4 12h16M4 18h16',
+};
+const Icon = ({ of }) => html`<svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d=${ICONS[of]}></path></svg>`;
 const GEAR = html`<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"></path><circle cx="12" cy="12" r="3"></circle></svg>`;
 // /status `last` steps, in the header's order, with their short names.
 const STEPS = [['injuries', 'Inj'], ['goalies', 'Gl'], ['projections', 'Proj'], ['league read', 'Lg'], ['lines', 'Lines']];
@@ -157,8 +173,9 @@ function readHash() {
   if (team) return { page: { kind: 'team', id: team[1], game: team[2] ? Number(team[2]) : null, view: team[3] || 'summary' } };
   const game = path.match(/^game\/(\d+)(?:\/(summary|box|plays|lines))?$/);
   if (game) return { tab: 'games', game: Number(game[1]), view: game[2] || 'summary' };
-  // The Planner and AI tabs are Plan now: their old links land there.
+  // The Planner and AI tabs are Plan now, More is Settings: their old links land there.
   if (path === 'planner' || path === 'ai') return { tab: 'plan' };
+  if (path === 'more') return { tab: 'settings' };
   // null: the default tab, Roster with a league and Games without (App decides).
   return { tab: ROUTES.includes(path) ? path : null };
 }
@@ -231,9 +248,9 @@ function Header({ status, league, onLeague, job, onRefresh, now, wide, tab, fant
           ${status && !fantasy && html`<button type="button" class="btn small" onClick=${onAdd}
             title="Add your Fleaflicker or ESPN league for its roster, plan and matchup">Add your league</button>`}
           ${wide && fantasy && html`<button type="button" class="btn small" disabled=${running} onClick=${() => onRefresh('quick')}
-            title="Quick: injuries, goalies and the roster, for this league (the rest are in More)">Refresh</button>`}
-          <a href="#/more" class="gear" aria-current=${tab === 'more' ? 'page' : undefined}
-            aria-label="More: refresh, leagues and settings" title="More">${GEAR}</a>
+            title="Quick: injuries, goalies and the roster, for this league (the rest are in Settings)">Refresh</button>`}
+          <a href="#/settings" class="gear" aria-current=${tab === 'settings' ? 'page' : undefined}
+            aria-label="Settings: refresh, leagues and appearance" title="Settings">${GEAR}</a>
         </div>
       </div>
       ${fantasy && html`<${Freshness} status=${status} now=${now} />`}
@@ -278,13 +295,42 @@ function Guard({ on, children }) {
   return children;
 }
 
-// The bottom tabs on a phone; on a PC (`side`) the same links as a sidebar.
-function Tabs({ tab, side, fantasy }) {
-  return html`<nav class=${side ? 'sidebar' : 'tabs'} aria-label="Sheets">
-    ${side && html`<div class="brand">Fantasy Hockey</div>`}
-    ${tabsFor(fantasy).map(([id, label]) => html`<a href=${`#/${id}`} aria-current=${id === tab ? 'page' : undefined}>${label}</a>`)}
+// A group of the menu: its heading and screens.
+const Group = ({ title, tabs, tab, onPick }) => html`<div class="menu-group"><h2>${title}</h2>
+  ${tabs.map(([id, label]) => html`<a href=${`#/${id}`} aria-current=${id === tab ? 'page' : undefined} onClick=${onPick}><${Icon} of=${id} />${label}</a>`)}</div>`;
+
+// A PC's side menu.
+const SideMenu = ({ tab, fantasy }) => html`<nav class="sidebar" aria-label="Main"><div class="brand">Fantasy Hockey</div>
+  ${fantasy && html`<${Group} title="Fantasy" tabs=${FANTASY} tab=${tab} />`}<${Group} title="NHL" tabs=${NHL} tab=${tab} /></nav>`;
+
+// A phone's bottom bar, with the menu More opens above it. My team goes back to its last tab. With no
+// league the three NHL screens fit the bar, so there is no More.
+function BottomBar({ tab, fantasy }) {
+  const [open, setOpen] = useState(false);
+  const nav = useRef(null), more = useRef(null);
+  const close = () => setOpen(false);
+  useEscape(open, () => { close(); if (more.current) more.current.focus(); });
+  // Open: the keyboard starts on the screen you are on, and going on past the menu closes it.
+  useEffect(() => {
+    if (!open) return undefined;
+    (nav.current.querySelector('.menu-sheet [aria-current]') || nav.current.querySelector('.menu-sheet a')).focus({ preventScroll: true });
+    const on = (e) => { if (nav.current && !nav.current.contains(e.target)) close(); };
+    document.addEventListener('focusin', on);
+    return () => document.removeEventListener('focusin', on);
+  }, [open]);
+  useEffect(close, [tab]);
+  const button = (id, label, icon, on) => html`<a href=${`#/${id}`} aria-current=${on && !open ? 'page' : undefined} onClick=${close}><${Icon} of=${icon} /><span>${label}</span></a>`;
+  if (!fantasy) return html`<nav class="tabs" aria-label="Main">${NHL.map(([id, label]) => button(id, label, id, id === tab))}</nav>`;
+  const last = store.get(LAST_KEY);
+  return html`<nav class=${`tabs ${open ? 'open' : ''}`} aria-label="Main" ref=${nav}>
+    ${open && html`<div class="menu-over"><div class="menu-scrim" aria-hidden="true" onClick=${close}></div>
+      <div class="menu-sheet" id="all-screens"><${Group} title="Fantasy" tabs=${FANTASY} tab=${tab} onPick=${close} /><${Group} title="NHL" tabs=${NHL} tab=${tab} onPick=${close} /></div></div>`}
+    ${button(isMyTeam(tab) ? tab : isMyTeam(last) ? last : 'roster', 'My team', 'roster', isMyTeam(tab))}
+    ${button('matchup', 'Matchup', 'matchup', tab === 'matchup')}${button('games', 'Games', 'games', tab === 'games')}
+    <button type="button" ref=${more} class=${open || tab === 'teams' || tab === 'players' ? 'on' : ''} aria-expanded=${open} aria-controls=${open ? 'all-screens' : undefined} onClick=${() => setOpen(!open)}><${Icon} of="menu" /><span>More</span></button>
   </nav>`;
 }
+const LAST_KEY = 'fh.myteam';       // My team's last tab, kept on this device
 
 function RefreshLog({ version }) {
   const [jobs, setJobs] = useState(() => recall(() => api.jobs()));
@@ -315,7 +361,7 @@ function RefreshLog({ version }) {
 }
 
 // Adding a league (server.py POST /leagues): the league's link, then -- a private ESPN league --
-// its cookies, then which team is yours. Opened from the header (no league yet) and from More.
+// its cookies, then which team is yours. Opened from the header (no league yet) and from Settings.
 // The browser's cookie is all that ties the leagues to it (auth.py): no account, no password.
 function AddLeague({ onAdded, onCancel }) {
   const [url, setUrl] = useState('');
@@ -396,7 +442,7 @@ function AddLeague({ onAdded, onCancel }) {
   </div></div>`;
 }
 
-// The refreshes More offers, each for the league on screen (the daily pass does every league once a day).
+// The refreshes Settings offers, each for the league on screen (the daily pass does every league once a day).
 const REFRESHES = [
   ['league', 'League', 'Made a move? Read the roster again', '~7 s'],
   ['news', 'News', 'Injuries and goalies, on the roster as last read', '~12 s'],
@@ -404,7 +450,7 @@ const REFRESHES = [
   ['full', 'Full', 'Everything, line charts too', '~20 s'],
 ];
 
-// More for a browser with no league: what a league adds, and the server's day.
+// Settings for a browser with no league: what a league adds, and the server's day.
 function MoreNoLeague({ status, onAdd }) {
   return html`<div class="more">
     <div class="more-league">
@@ -425,7 +471,7 @@ function MoreNoLeague({ status, onAdd }) {
   </div>`;
 }
 
-function More({ status, league, onLeague, version, onLogout, onRefresh, running, onAdd, onRemove }) {
+function Settings({ status, league, onLeague, version, onLogout, onRefresh, running, onAdd, onRemove }) {
   if (!status) return html`<${MoreShape} />`;
   if (!(status.features ? status.features.fantasy : status.league)) return html`<${MoreNoLeague} status=${status} onAdd=${onAdd} />`;
   const teams = status.teams || {};
@@ -507,7 +553,7 @@ function App() {
   const [job, setJob] = useState(null);
   const [now, setNow] = useState(() => new Date());
   const [version, setVersion] = useState(0);     // bumps when a refresh ends: screens re-fetch
-  const [adding, setAdding] = useState(false);     // the add-league screen, from the header or More
+  const [adding, setAdding] = useState(false);     // the add-league screen, from the header or Settings
   const wide = useWide();
   const savedAt = useStale();
   const screen = useRef(null);
@@ -523,7 +569,10 @@ function App() {
   const tab = !status ? route.tab || (league ? 'roster' : 'games') : (!route.tab || (!fantasy && FANTASY_TABS.has(route.tab)))
     ? (fantasy ? 'roster' : 'games') : route.tab;
 
+  useEffect(() => { if (isMyTeam(tab)) store.set(LAST_KEY, tab); }, [tab]);
   const opening = route.game ? 'games' : tab;       // what shows before the first status
+  const holding = opening === 'teams' ? html`<${TeamsHold} league=${league} wide=${wide} />` : opening === 'players' ? html`<${NhlPlayersHold} wide=${wide} />`
+    : html`<${TabShape} tab=${opening} wide=${wide} />`;
 
   // Only the newest request's answer is shown: a poll for the league just left can come back
   // after the switch, and would put its day and freshness under the new league's name.
@@ -589,7 +638,7 @@ function App() {
   useEffect(() => { if (version) loadStatus(league); }, [version]);
 
   // The league shown chosen again changes nothing: clearing the status would leave the header
-  // and More blank until the next status poll, since only a new league reloads it.
+  // and Settings blank until the next status poll, since only a new league reloads it.
   const chooseLeague = (name) => {
     if (name === league) return;
     store.set('fh.league', name); setLeague(name); setStatus(recall(() => api.status(name)));
@@ -650,14 +699,14 @@ function App() {
   const under = `#/${route.game ? `game/${route.game}/${route.view}` : tab || ''}`;
   const closePage = () => { if (route.depth) history.back(); else location.hash = under; };
   const open = route.pages.length > 0;
-  const fromTab = route.game ? 'Game' : (TABS.find(([id]) => id === tab) || [, 'More'])[1];
+  const fromTab = route.game ? 'Game' : (TABS.find(([id]) => id === tab) || [, 'Settings'])[1];
   const page = (nav) => status && route.pages.map((p, i) => {
     const shared = { league, version, wide, nav, onBack: closePage, from: p.from || fromTab, covered: i < route.pages.length - 1 };
     return html`<${Guard} key=${`${p.kind}${p.id}@${p.depth}`}>${p.kind === 'player'
       ? html`<${PlayerPage} ...${shared} id=${p.id} onName=${(name) => { playerNames[p.id] = name.split(' ').slice(1).join(' ') || name; }} />`
       : html`<${TeamPage} ...${shared} team=${p.id} game=${p.game} view=${p.view} />`}</${Guard}>`;
   });
-  const pull = usePull(screen, () => refresh('quick'), fantasy && !wide && !route.game && tab !== 'games' && tab !== 'teams'
+  const pull = usePull(screen, () => refresh('quick'), fantasy && !wide && !route.game && !['games', 'teams', 'players'].includes(tab)
     && !running);
 
   if (adding) return html`<${AddLeague} onAdded=${added} onCancel=${() => setAdding(false)} />`;
@@ -666,9 +715,9 @@ function App() {
     // The PC layout: the sidebar, then the header and the screen. Games keeps its list, the chosen
     // game and the goal feed side by side, each scrolling on its own, as the Planner does.
     const games = tab === 'games' || !!route.game;
-    const fill = games || tab === 'plan' || tab === 'players';
+    const fill = games || tab === 'plan' || tab === 'agents';
     return html`<div class="app wide">
-      <${Tabs} tab=${tab} side fantasy=${fantasy} />
+      <${SideMenu} tab=${tab} fantasy=${fantasy} />
       <div class="col" inert=${open}>
         <${Header} status=${status} league=${league} onLeague=${chooseLeague} job=${job} onRefresh=${refresh} now=${now} wide=${wide} tab=${tab} fantasy=${fantasy} onAdd=${openAdd} />
         <${JobStrip} job=${job} onClose=${closeJob} />
@@ -676,12 +725,13 @@ function App() {
         ${error && !savedAt && html`<${Problem} onRetry=${status ? null : askStatus}>${error}</${Problem}>`}
         <main class=${`screen ${fill ? 'fill' : ''}`} ref=${screen}>
           <${Guard} key=${`${league}/${games ? 'games' : tab}`}>
-          ${!status ? !error && (opening === 'teams' ? html`<${TeamsHold} league=${league} wide=${wide} />` : html`<${TabShape} tab=${opening} wide=${wide} />`)
+          ${!status ? !error && (holding)
             : games ? html`<${Games} league=${league} version=${version} wide selected=${route.game || null} view=${route.view || 'summary'} />`
-              : tab === 'more' ? html`<${More} status=${status} league=${league} onLeague=${chooseLeague} version=${version} onLogout=${logout} onRefresh=${refresh} running=${running} onAdd=${openAdd} onRemove=${remove} />`
-                : tab === 'players' ? html`<${Players} league=${league} version=${version} wide />`
+              : tab === 'settings' ? html`<${Settings} status=${status} league=${league} onLeague=${chooseLeague} version=${version} onLogout=${logout} onRefresh=${refresh} running=${running} onAdd=${openAdd} onRemove=${remove} />`
+                : tab === 'agents' ? html`<${Players} league=${league} version=${version} wide />`
                   : tab === 'plan' ? html`<${Plan} league=${league} version=${version} wide />`
                   : tab === 'teams' ? html`<${Teams} league=${league} version=${version} wide />`
+                  : tab === 'players' ? html`<${NhlPlayers} league=${league} version=${version} wide />`
                     : tab === 'matchup' ? html`<${Matchup} league=${league} version=${version} wide />`
                       : html`<${Roster} league=${league} version=${version} wide />`}
           </${Guard}>
@@ -690,7 +740,7 @@ function App() {
       ${page(null)}
     </div>`;
   }
-  const tabs = html`<${Tabs} tab=${tab} fantasy=${fantasy} />`;
+  const tabs = html`<${BottomBar} tab=${tab} fantasy=${fantasy} />`;
   // One game: full screen, as the design's game screens -- no header, no tabs.
   if (route.game && status) {
     return html`<div class="app" inert=${open}><${Guard} key=${`${league}/${route.game}`} on=${route.view}><${Game} league=${league} gameId=${route.game} view=${route.view} /></${Guard}></div>${page(tabs)}`;
@@ -710,17 +760,19 @@ function App() {
     <${JobStrip} job=${job} onClose=${closeJob} />
     <${StaleBanner} savedAt=${savedAt} />
     ${error && !savedAt && html`<${Problem} onRetry=${status ? null : askStatus}>${error}</${Problem}>`}
+    ${fantasy && isMyTeam(tab) && html`<${PageTabs} label="My team" tabs=${MY_TEAM} value=${tab} href=${(id) => `#/${id}`} />`}
     <main class="screen" ref=${screen}>
       ${pull > 0 && html`<div class="pull" style=${`height: ${pull}px`} aria-hidden="true">
         <span>${pull >= PULL_PX ? 'Release to refresh' : 'Pull to refresh'}</span></div>`}
       <${Guard} key=${`${league}/${tab}`}>
-      ${!status ? !error && (opening === 'teams' ? html`<${TeamsHold} league=${league} wide=${wide} />` : html`<${TabShape} tab=${opening} wide=${wide} />`)
-        : tab === 'more'
-        ? html`<${More} status=${status} league=${league} onLeague=${chooseLeague} version=${version} onLogout=${logout} onRefresh=${refresh} running=${running} onAdd=${openAdd} onRemove=${remove} />`
+      ${!status ? !error && (holding)
+        : tab === 'settings'
+        ? html`<${Settings} status=${status} league=${league} onLeague=${chooseLeague} version=${version} onLogout=${logout} onRefresh=${refresh} running=${running} onAdd=${openAdd} onRemove=${remove} />`
         : tab === 'teams' ? html`<${Teams} league=${league} version=${version} />`
+        : tab === 'players' ? html`<${NhlPlayers} league=${league} version=${version} />`
         : tab === 'roster' && league
           ? html`<${Roster} league=${league} version=${version} />`
-          : tab === 'players' && league
+          : tab === 'agents' && league
             ? html`<${Players} league=${league} version=${version} />`
             : tab === 'plan' && league
               ? html`<${Plan} league=${league} version=${version} />`

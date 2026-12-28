@@ -109,6 +109,13 @@ class DatabaseDown(Exception):
     """The database did not answer."""
 
 
+def injury_label(row: dict) -> str | None:
+    """A row of injury_status.parquet as the plan labels it: OUT, SUSP, DTD or GTD, None when not hurt."""
+    if row["gtd"]:
+        return "GTD"
+    return None if row["status"] == "ACTIVE" else plain(row["status"])
+
+
 class Files:
     """The nightly's tables, read again only when the file changes."""
 
@@ -324,11 +331,7 @@ class Cards:
         """OUT, SUSP, DTD or GTD as the plan labels them, None when he is not reported hurt. Not kept
         with his facts: the file follows the day's injury reports."""
         found = self.files.of(livepaths.injury_status(), player_id)
-        if not found:
-            return None
-        if found[0]["gtd"]:
-            return "GTD"
-        return None if found[0]["status"] == "ACTIVE" else plain(found[0]["status"])
+        return injury_label(found[0]) if found else None
 
     # ---------- the answer ----------
 
