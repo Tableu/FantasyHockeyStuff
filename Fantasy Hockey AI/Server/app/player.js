@@ -9,6 +9,7 @@ import { api } from './api.js';
 import { useAnswer, useEscape } from './layout.js';
 import { store, TEAMS, TeamLink, Photo, posLabel, Switch, Toggle, PageTabs, PageHead, SpanHead, Strip, StatGrid, StatBox, WeekStrip, monthDay, Problem } from './ui.js';
 import { PageShape, headShape } from './shapes.js';
+import { knownPlayer } from './known.js';
 
 // ---------- numbers ----------
 
@@ -339,12 +340,13 @@ function ageOn(born, today) {
   return y - by - (m < bm || (m === bm && d < bd) ? 1 : 0);
 }
 
-// What the page shows before it knows him (shapes.js): a skater, as most are.
-const overviewShape = (fantasy) => ({ strip: fantasy && [['FP', ''], ['FP/g', ''], ['xFP/g', 'expected'], ['ROS', 'projected']],
-  stats: ['GP', 'G', 'A', 'PTS', 'PPP', 'SHP', 'SOG', 'HIT', 'BLK', 'TOI', 'PIM'] });
-const GROUPS_HELD = SKATER_GROUPS.map(([title, note, across, onPhone, stats]) => [title, note, across, onPhone, stats.map((s) => ADVANCED[s][0])]);
+// What the page shows before his numbers come (shapes.js): a skater's, as most are, unless he is
+// known to be a goalie.
+const overviewShape = (fantasy, goalie) => ({ strip: fantasy && [['FP', ''], ['FP/g', ''], goalie ? ['Starts', 'of team games'] : ['xFP/g', 'expected'], ['ROS', 'projected']],
+  stats: goalie ? ['GP', 'W', 'L', 'OTL', 'SO', 'SA', 'SV', 'GA', 'SV%', 'GAA'] : ['GP', 'G', 'A', 'PTS', 'PPP', 'SHP', 'SOG', 'HIT', 'BLK', 'TOI', 'PIM'] });
+const groupsHeld = (groups) => groups.map(([title, note, across, onPhone, stats]) => [title, note, across, onPhone, stats.map((s) => ADVANCED[s][0])]);
 
-function Head({ data, failed, onBack, wide, from }) {
+function Head({ league, data, known, failed, onBack, wide, from }) {
   const p = data && data.player;
   const word = data && data.fantasy;
   const owner = word && word.owner;
@@ -354,7 +356,15 @@ function Head({ data, failed, onBack, wide, from }) {
     p.shoots && `${data.goalie ? 'Catches' : 'Shoots'} ${p.shoots}`].filter(Boolean).join(' · ');
   // An answer saved before the server sent his status itself has only the plan's.
   const status = p && ('status' in p ? p.status : word && word.status !== 'ACTIVE' && word.status);
-  if (!p && !failed) return html`<${PageHead} wide=${wide} onBack=${onBack} from=${from} color=${color} ...${headShape(wide ? 76 : 64)} />`;
+  if (!p && !failed) {
+    const held = headShape(wide ? 76 : 64);
+    // His league may list him elsewhere than the NHL does: then only the league's word will do.
+    const at = known && (known.positions || (!league && known.position));
+    const [plays, tint] = (known && TEAMS[known.team]) || ['', color];
+    return html`<${PageHead} wide=${wide} onBack=${onBack} from=${from} color=${tint} ...${held} ...${known && { title: known.name, status: known.status,
+      ...(known.photo && { badge: html`<${Photo} src=${known.photo} name=${known.name} size=${wide ? 76 : 64} />` }),
+      ...(plays && at && { line: html`${posLabel(at)} · <${TeamLink} abbr=${known.team}>${plays}</${TeamLink}>` }) }} />`;
+  }
   return html`<${PageHead} wide=${wide} onBack=${onBack} from=${from} color=${color} title=${p && p.name} status=${status}
     badge=${p && html`<${Photo} src=${p.photo} name=${p.name} size=${wide ? 76 : 64} />`}
     line=${p && html`${posLabel(word && word.positions) || posLabel(p.position)} · <${TeamLink} abbr=${p.team}>${team}</${TeamLink}>`} small=${bio}
@@ -396,9 +406,11 @@ function useTonight(data, league) {
 export function PlayerPage({ league, id, version, wide, from, onBack, nav, covered, onName }) {
   useEscape(true, onBack);
   const [data, error] = useAnswer(() => api.player(league, id), [league, id, version]);
+  const [known] = useState(() => (data ? null : knownPlayer(Number(id))));
+  const goalie = !!(known && known.goalie);
   const [tab, setTab] = useState('overview');
   const [span, setSpan] = useState('season');
-  useEffect(() => { if (data) onName(data.player.name); }, [data]);
+  useEffect(() => { if (data || known) onName((data ? data.player : known).name); }, [data]);
   const live = useTonight(data, league);
   const tabs = wide ? [['advanced', 'Advanced stats'], ...TABS.slice(2)] : TABS;
   const shown = tabs.some(([t]) => t === tab) ? tab : tabs[0][0];
@@ -407,9 +419,9 @@ export function PlayerPage({ league, id, version, wide, from, onBack, nav, cover
     : shown === 'advanced' ? html`<${Advanced} data=${data} wide=${wide} span=${span} setSpan=${setSpan} />`
       : shown === 'log' ? html`<${GameLog} data=${data} />` : html`<${Career} data=${data} />`);
   const body = error ? html`<${Problem}>${error.status === 404 ? 'No such player.' : error.message}</${Problem}>`
-    : !data ? html`<${PageShape} wide=${wide} shown=${shown} tabs=${tabs} overview=${overviewShape(!!league)} groups=${GROUPS_HELD} />` : null;
+    : !data ? html`<${PageShape} wide=${wide} shown=${shown} tabs=${tabs} overview=${overviewShape(!!league, goalie)} groups=${groupsHeld(goalie ? GOALIE_GROUPS : SKATER_GROUPS)} />` : null;
   return html`<div class=${`pl-page ${wide ? 'wide' : ''}`} role="dialog" inert=${covered} aria-label=${data ? data.player.name : 'Player'}>
-    <${Head} data=${data} failed=${!!error} onBack=${onBack} wide=${wide} from=${from} />
+    <${Head} league=${league} data=${data} known=${known} failed=${!!error} onBack=${onBack} wide=${wide} from=${from} />
     ${wide ? body || html`<div class="pl-cols">
         <div class="pl-left"><${Overview} data=${data} live=${live} /></div>
         <div class="pl-right">${bar}<div class="pl-body" key=${shown}>${section}</div></div>

@@ -40,6 +40,9 @@ export function forgetAnswers(which = () => true) {
   for (const address of [...answers.keys()]) if (which(address)) answers.delete(address);
   generation += 1;
 }
+// The answers kept to the addresses matching `pattern`, {data, at}, the newest first.
+export const answersTo = (pattern) => [...answers].filter(([address, a]) => pattern.test(address) && Date.now() - a.at <= KEEP_MS)
+  .map(([, a]) => a).reverse();
 // `data` stands as the answer to `ask`: a change's own reply says what the screen now shows.
 export const remember = (ask, data) => keep(addressOf(ask), data);
 

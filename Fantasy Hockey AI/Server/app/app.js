@@ -207,11 +207,14 @@ function Freshness({ status, now }) {
   })}</div>`;
 }
 
+// Each league's team name as last told, kept on this device: the header's before the first status.
+const teamNames = () => { try { return JSON.parse(store.get('fh.teams')) || {}; } catch (_) { return {}; } };
+
 function Header({ status, league, onLeague, job, onRefresh, now, wide, tab, fantasy, onAdd }) {
   const [open, setOpen] = useState(false);
   const teams = (status && status.teams) || {};
   const leagues = (status && status.leagues) || [];
-  const team = (fantasy && teams[league] && teams[league].team) || 'Fantasy Hockey';
+  const team = (fantasy && ((teams[league] && teams[league].team) || (!status && teamNames()[league]))) || 'Fantasy Hockey';
   const running = active(job);
   useEscape(open, () => setOpen(false));
   return html`
@@ -515,12 +518,12 @@ function App() {
   // A browser with no league sees only the tabs that need none (status.features); a fantasy tab's
   // link lands on Games. Before the first status: the route as asked (screens wait for it).
   // A server from before features (2026-12-25): a league named is a fantasy league.
-  const fantasy = !!(status && (status.features ? status.features.fantasy : status.league));
-  const tab = !status ? route.tab : (!route.tab || (!fantasy && FANTASY_TABS.has(route.tab)))
+  // Before the first status: a browser that had a league is taken to have it still.
+  const fantasy = status ? !!(status.features ? status.features.fantasy : status.league) : !!league;
+  const tab = !status ? route.tab || (league ? 'roster' : 'games') : (!route.tab || (!fantasy && FANTASY_TABS.has(route.tab)))
     ? (fantasy ? 'roster' : 'games') : route.tab;
 
-  // Before the first status: the tab asked for, or the one this browser opens on.
-  const opening = route.game ? 'games' : route.tab || (league ? 'roster' : 'games');
+  const opening = route.game ? 'games' : tab;       // what shows before the first status
 
   // Only the newest request's answer is shown: a poll for the league just left can come back
   // after the switch, and would put its day and freshness under the new league's name.
@@ -537,6 +540,7 @@ function App() {
       }
       if (asked !== statusAsked.current) return;
       setStatus(got);
+      store.set('fh.teams', JSON.stringify(Object.fromEntries(Object.entries(got.teams || {}).map(([name, t]) => [name, t.team]))));
       setError(null);
       setNow(new Date());
       if (got.league !== name) { setLeague(got.league); store.set('fh.league', got.league || ''); }
@@ -636,7 +640,7 @@ function App() {
     try { await api.forget(); } catch (_) { /* out of reach: the copy still goes */ }
     try { await caches.delete('fh-data-v1'); } catch (_) { /* no Cache API */ }
     forgetAnswers();
-    store.set('fh.league', '');
+    store.set('fh.league', ''); store.set('fh.teams', '');
     setStatus(null); setLeague(null); setJob(null);
     if (!league) loadStatus(null);  // no league before either: nothing else reloads the status
   };

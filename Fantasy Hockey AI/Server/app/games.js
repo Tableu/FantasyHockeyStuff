@@ -8,7 +8,8 @@
 // a whistle when play stops, the strength (5-on-4) by the clock, and a goal lights its card and the
 // game's header up, pops the score and drops into the goal feed.
 import { html, useState, useEffect, useRef } from './vendor/htm-preact-3.1.1.mjs';
-import { api, recall } from './api.js';
+import { api, recall, answersTo } from './api.js';
+import { knownResult } from './known.js';
 import { useEscape, DayPicker, dateOf } from './layout.js';
 import { store, Photo, PlayerLink, PlayerName, TeamLink, Logo, Switch, PageTabs, SortHead, Problem, Sh } from './ui.js';
 import { DayShape, GameCardsShape, FeedShape, ScoreboardShape, GameShape, LinesShape } from './shapes.js';
@@ -312,6 +313,17 @@ function card(g, href, current, now, goal) {
       <span class=${`score ${done && lead && lead !== side ? 'dim2' : ''}`}>${started ? html`<${Score} value=${g[side].score} pop=${goal && goal.side === side} />` : ''}</span>
     </div>`)}
   </a>`;
+}
+
+// A game as its card had it, for its scoreboard while the game itself is on its way: an old copy of
+// moving scores only lends the teams (`scores` false).
+function knownGame(id) {
+  for (const { data, at } of answersTo(/^\/games(\?|$)/)) {
+    const g = data.games.find((x) => x.id === id);
+    if (g) return { ...g, date: data.date, scores: !moving(g) || Date.now() - at < 60000 };
+  }
+  const played = knownResult(id);
+  return played && { ...played, scores: true };
 }
 
 export function Games({ league, version, wide, selected, view }) {
@@ -639,30 +651,33 @@ export function Game({ league, gameId, view, embedded, onView, onBack, from }) {
   usePoll(async () => {
     try { const got = await api.game(league, gameId); setGame(got); setError(null); seeGoals([got]); return got; } catch (e) { setError(e.message); throw e; }
   }, [league, gameId], (g) => !!g && !DONE.has(g.state));
+  const [known] = useState(() => (game ? null : knownGame(Number(gameId))));
+  const board = game || (!error && known);          // the scoreboard's: the game, or what its card said
   const live = !!game && LIVE.has(game.state);
   const now = useNow(live);
   const goal = game && goalOf(game.id, now);
   const strength = live && !game.intermission ? strengthOf(game.situation) : '';
-  const lead = game && game.away.score !== game.home.score ? (game.away.score > game.home.score ? 'away' : 'home') : null;
+  const scored = !!game || (board && board.scores);
+  const lead = scored && board.away.score !== board.home.score ? (board.away.score > board.home.score ? 'away' : 'home') : null;
   return html`
     ${!embedded && html`<header class="game-head">
       <a href="#/games" class=${`back ${from ? 'named' : ''}`} aria-label=${`Back to ${from || 'games'}`} onClick=${onBack && ((e) => { e.preventDefault(); onBack(); })}><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"></path></svg>${from}</a>
-      <span class="dim">${game ? `${dayLabel(game.date)} · ${game.away.abbrev} @ ${game.home.abbrev}` : !error && html`<span class="late"><${Sh} w=${130} /></span>`}</span>
+      <span class="dim">${board ? `${dayLabel(board.date)} · ${board.away.abbrev} @ ${board.home.abbrev}` : !error && html`<span class="late"><${Sh} w=${130} /></span>`}</span>
       <span></span>
     </header>`}
     ${error && html`<${Problem}>${error}</${Problem}>`}
-    ${!game && !error && html`<${ScoreboardShape} />`}
-    ${game && html`<section class="scoreboard" aria-label="Score">
+    ${!board && !error && html`<${ScoreboardShape} />`}
+    ${board && html`<section class="scoreboard" aria-label="Score">
       ${goal && html`<span class="goal-flash" aria-hidden="true"></span>`}
-      <div class="side"><${TeamLink} abbr=${game.away.abbrev}><${Logo} abbr=${game.away.abbrev} big /></${TeamLink}><span class="nm"><span class="ab"><span class=${lead === 'home' ? 'dim2' : ''}><${TeamLink} abbr=${game.away.abbrev} /></span><${SituationTag} g=${game} team=${game.away.abbrev} now=${now} /></span><span class="meta">Away</span></span></div>
-      <div class="mid"><span class="num mono"><span class=${lead === 'home' ? 'dim' : ''}><${Score} value=${game.away.score ?? 0} pop=${goal && goal.side === 'away'} /></span><span class="dash">–</span><span class=${lead === 'away' ? 'dim' : ''}><${Score} value=${game.home.score ?? 0} pop=${goal && goal.side === 'home'} /></span></span>
-        <span class="st">${game.state === 'FUT' || game.state === 'PRE' ? 'Not started' : html`<${GameClock} g=${game} now=${now} center />`}</span>
+      <div class="side"><${TeamLink} abbr=${board.away.abbrev}><${Logo} abbr=${board.away.abbrev} big /></${TeamLink}><span class="nm"><span class="ab"><span class=${lead === 'home' ? 'dim2' : ''}><${TeamLink} abbr=${board.away.abbrev} /></span><${SituationTag} g=${board} team=${board.away.abbrev} now=${now} /></span><span class="meta">Away</span></span></div>
+      <div class="mid"><span class="num mono">${!scored ? html`<span class="late"><${Sh} w=${84} h=${24} /></span>` : html`<span class=${lead === 'home' ? 'dim' : ''}><${Score} value=${board.away.score ?? 0} pop=${goal && goal.side === 'away'} /></span><span class="dash">–</span><span class=${lead === 'away' ? 'dim' : ''}><${Score} value=${board.home.score ?? 0} pop=${goal && goal.side === 'home'} /></span>`}</span>
+        <span class="st">${board.state === 'FUT' || board.state === 'PRE' ? 'Not started' : !scored || board.goals_only ? html`<span class="late"><${Sh} w=${40} /></span>` : html`<${GameClock} g=${board} now=${now} center />`}</span>
         <span class="st-sub">${goal ? html`<span class="goal-badge">GOAL</span>` : strength && html`<span class="strength">${strength}</span>`}</span></div>
-      <div class="side right"><span class="nm"><span class="ab"><${SituationTag} g=${game} team=${game.home.abbrev} now=${now} /><span class=${lead === 'away' ? 'dim2' : ''}><${TeamLink} abbr=${game.home.abbrev} /></span></span><span class="meta">Home</span></span><${TeamLink} abbr=${game.home.abbrev}><${Logo} abbr=${game.home.abbrev} big /></${TeamLink}></div>
+      <div class="side right"><span class="nm"><span class="ab"><${SituationTag} g=${board} team=${board.home.abbrev} now=${now} /><span class=${lead === 'away' ? 'dim2' : ''}><${TeamLink} abbr=${board.home.abbrev} /></span></span><span class="meta">Home</span></span><${TeamLink} abbr=${board.home.abbrev}><${Logo} abbr=${board.home.abbrev} big /></${TeamLink}></div>
     </section>`}
     <${PageTabs} label="Game views" tabs=${VIEWS} value=${view} onPick=${onView} href=${onView ? null : (id) => `#/game/${gameId}/${id}`} />
     <main class="screen" key=${view}>
-      ${!game ? !error && html`<${GameShape} view=${view} fantasy=${!!league} />`
+      ${!game ? !error && html`<${GameShape} view=${view} fantasy=${!!league} game=${known} />`
         : view === 'box' ? html`<${Box} game=${game} league=${league} />`
           : view === 'plays' ? html`<${Plays} game=${game} />`
             : view === 'lines' ? html`<${Lines} gameId=${gameId} league=${league} live=${live} fantasy=${game.fantasy !== false} />`

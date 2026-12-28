@@ -139,8 +139,11 @@ export const LinesShape = () => html`<${Hold}><div class="bar late"><${Sh} w=${9
     ${UNITS.map(([title, n]) => html`<tbody><tr class="per"><td colspan="3">${title}</td></tr></tbody><tbody class="late">${times(n, (i) => html`<tr>
       <td class="unit"><${Sh} w=${16} /></td><td class="wrap"><${Sh} w=${nameW(i) + 90} /></td><td class="n"><${Sh} w=${30} /></td></tr>`)}</tbody>`)}</table></${Hold}>`;
 
-// One game's view, under the scoreboard and the tabs.
-export function GameShape({ view, fantasy }) {
+// One game's view, under the scoreboard and the tabs. `game`: what its card said, or null: nothing to
+// hold a place for before it starts, and as many goals as its score.
+export function GameShape({ view, fantasy, game }) {
+  if (game && (game.state === 'FUT' || game.state === 'PRE')) return html`<${Busy} />`;
+  const total = game && game.scores ? game.away.score + game.home.score - (game.period_type === 'SO' ? 1 : 0) : 5;
   if (view === 'lines') return html`<${LinesShape} />`;
   if (view === 'box') {
     const heads = [...(fantasy ? ['FP'] : []), 'G', 'A', 'SOG', 'HIT', 'BLK', 'PIM', 'FOW', 'FO%', 'TOI', 'PP TOI', 'SH TOI'];
@@ -154,7 +157,7 @@ export function GameShape({ view, fantasy }) {
       <td class="n" style="width: 52px"><${Sh} w=${32} /></td><td style="width: 38px"><${Sh} w=${24} /></td><td style="width: 50px"><${Sh} w=${28} /></td><td class="wrap"><${Sh} w=${nameW(i) + 70} /></td></tr>`)}</tbody></table></${Hold}>`;
   }
   return html`<${Hold}><h2 class="sum-h">Goals</h2>${['1st period', '2nd period', '3rd period'].map((title, k) => html`<h3 class="per">${title}</h3>
-    <div class="late">${times(k === 1 ? 1 : 2, (i) => html`<div class="goal-card"><${ShPhoto} size=${34} /><span class="who"><span class="nm"><${Sh} w=${nameW(i)} /></span>
+    <div class="late">${times(Math.floor((total + 2 - k) / 3), (i) => html`<div class="goal-card"><${ShPhoto} size=${34} /><span class="who"><span class="nm"><${Sh} w=${nameW(i)} /></span>
       <span class="meta"><${Sh} w=${130} /></span><span class="meta"><${Sh} w=${84} /></span></span><span class="sc"><${Sh} w=${48} /></span><span></span></div>`)}</div>`)}
     <h2 class="sum-h">Game stats</h2><div class="stats late">${['Shots on goal', 'Faceoff %', 'Power play %', 'Penalty minutes'].map((label) => html`<div class="stat">
       <div class="stat-top"><span class="v"><${Sh} w=${24} /></span><span class="l">${label}</span><span class="v r"><${Sh} w=${24} /></span></div><${Sh} w="100%" h=${8} /></div>`)}</div></${Hold}>`;
