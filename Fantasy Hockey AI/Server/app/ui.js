@@ -225,8 +225,7 @@ export const ShLogo = ({ big }) => html`<span class=${`logo-img sh ${big ? 'big'
 export const Busy = () => html`<span class="sr busy" role="status">Loading…</span>`;
 
 // What has been on its way for SLOW_MS: a word over the shapes, one for the whole app, so nothing
-// moves. It looks at the page itself: a list each Busy joined and left kept one that was gone
-// (2026-12-27, live only, not reproduced in a test), and the word stayed up for good.
+// moves. It looks at the page itself for what is still on its way.
 const SLOW_MS = 4000;
 export function StillLoading() {
   const [slow, setSlow] = useState(false);
@@ -241,7 +240,7 @@ export function StillLoading() {
     }, 250);
     return () => clearInterval(timer);
   }, []);
-  return slow ? html`<div class="still" role="status">Still loading</div>` : null;
+  return slow ? html`<div class="slow-note" role="status">Still loading</div>` : null;
 }
 
 // What went wrong; `onRetry`: asks again.

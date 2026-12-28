@@ -1095,4 +1095,4 @@ table.pl-table.games tr.open { cursor: pointer; }
 @keyframes late { from { opacity: 0; } to { opacity: 1; } }
 @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: .55; } }
 @media (prefers-reduced-motion: reduce) { .late { animation: late .01s .15s both; } }
-.still { position: fixed; left: 50%; bottom: calc(60px + env(safe-area-inset-bottom)); z-index: 40; transform: translateX(-50%); padding: 7px 14px; border: 1px solid var(--rule-strong); border-radius: 16px; background: var(--ground-3); box-shadow: 0 4px 14px var(--shadow); color: var(--text-2); font-size: 12.5px; font-weight: 600; pointer-events: none; animation: late .2s both; }
+.slow-note { position: fixed; left: 50%; bottom: calc(60px + env(safe-area-inset-bottom)); z-index: 40; transform: translateX(-50%); padding: 7px 14px; border: 1px solid var(--rule-strong); border-radius: 16px; background: var(--ground-3); box-shadow: 0 4px 14px var(--shadow); color: var(--text-2); font-size: 12.5px; font-weight: 600; pointer-events: none; animation: late .2s both; }
