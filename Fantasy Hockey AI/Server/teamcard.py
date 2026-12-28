@@ -1,12 +1,15 @@
 """One team's page (plan team-page, step 2): GET /team/{abbreviation} -- its season against the other
 teams, its lines, players and games, and in a league what opponents score against it and who holds
-its players.
+its players. And all of them at once (plan teams-tab, step 1): GET /teams.
 
     Teams(cards)                     the server's one, on the player page's Cards (its database
                                      connection, its files read once, its injury status)
       .facts(abbreviation, today)    what is the same in every league, kept KEEP_S; None: no such team
       .view(facts, ...)              the page's answer: `facts` priced in a league's scoring, with the
                                      newest plan's owners
+      .calendar(today)               every team's games this season, kept KEEP_S
+      .everyone(calendar, ...)       GET /teams' answer: each team's place, record, stats with ranks, its
+                                     games this fantasy week and next, and in a league what it allows
 
 From the nightly's files (ModelFeatures/build_team_totals.py): every team game's sums (team_totals_*:
 the game logs, the fantasy points a team allows) and the ranked stats (team_advanced), the NHL's
@@ -29,6 +32,7 @@ import roster
 from playercard import KEEP_S, DatabaseDown, holders, plain, points, season_name, season_start, table
 
 LAST_GAMES = 10
+NEXT_GAMES = 2                  # who plays a team next, on the Teams tab
 LIGHT_NIGHT = 7                 # this many games or fewer: under half the teams play
 SKATER_SUMS = ["goals", "assists", "plus_minus", "ppg", "ppp", "shg", "shp", "shots", "hits", "blocks", "pim", "fow", "fol",
                "takeaways", "giveaways"]
@@ -44,12 +48,71 @@ class Teams:
     def __init__(self, cards):
         self.cards, self.files = cards, cards.files
         self.kept = {}                          # (abbreviation, day) -> (when read, facts)
+        self.dates = None                       # (day, when read, calendar)
         self.lock = threading.Lock()
 
     def _table(self, name: str) -> pd.DataFrame | None:
         return self.files.read(paths.FEATURES_DIR / f"{name}.parquet")
 
-    # ---------- what is the same in every league ----------
+    # ---------- every team ----------
+
+    def calendar(self, today: dt.date) -> dict:
+        """{"season", "teams": {id: abbreviation}, "games": [{date, home_id, away_id}]}: from the
+        database's schedule, which follows a game that is moved (the nightly's file is of before the season)."""
+        with self.lock:
+            hit = self.dates
+            if hit and hit[0] == today and time.time() - hit[1] < KEEP_S:
+                return hit[2]
+        try:
+            connection = self.cards.connect()
+            try:
+                cursor = connection.cursor()
+                teams = {t["id"]: t["abbrev"] for t in asked(cursor, TEAMS_SQL)}
+                games = asked(cursor, SCHEDULE_SQL, season_start(today))
+            finally:
+                connection.close()
+        except pyodbc.Error as error:
+            raise DatabaseDown(f"{type(error).__name__}: {error}") from error
+        out = {"season": season_name(season_start(today)), "teams": teams,
+               "games": [{**g, "date": plain(g["date"])[:10]} for g in games]}
+        with self.lock:
+            self.dates = (today, time.time(), out)
+        return out
+
+    def everyone(self, calendar: dict, today: dt.date, starts_on: str = "MON", scoreset=None) -> dict:
+        """`scoreset` None: no league, so no `facing`. A team's `season` and `last10` are [value, place]
+        by `stats`, null before its first game; `games` those of the two weeks and the next NEXT_GAMES."""
+        season, names = calendar["season"], calendar["teams"]
+        weeks = [[d.isoformat() for d in roster.week_dates(first, starts_on)] for first in (today, today + dt.timedelta(days=7))]
+        nights, games = {}, {}                  # {date: games in the league}, {team id: its games}
+        for g in calendar["games"]:
+            nights[g["date"]] = nights.get(g["date"], 0) + 1
+            for us, them, home in ((g["home_id"], g["away_id"], True), (g["away_id"], g["home_id"], False)):
+                games.setdefault(us, []).append({"date": g["date"], "opp": names.get(them), "home": home})
+
+        advanced, standings = self._table("team_advanced"), self._table("team_standings")
+        stats = [] if advanced is None else [c[:-len("_rank")] for c in advanced if c.endswith("_rank") and c != "points_rank"]
+        lines = {} if advanced is None else {(r["span"], r["team_id"]): r for r in advanced[advanced["season"] == season].to_dict("records")}
+        places = {} if standings is None else {r["team"]: {k: plain(v) for k, v in r.items() if k != "team"} for r in standings.to_dict("records")}
+        allowed = self.allowed(season, scoreset, names) if scoreset is not None else {}
+
+        def team(i: int) -> dict:
+            name, line = names[i], lines.get(("season", i))
+            ranked = lambda r: r and [[plain(r[s]), plain(r[f"{s}_rank"])] for s in stats]
+            ahead = [g["date"] for g in games[i] if g["date"] > today.isoformat()][:NEXT_GAMES]
+            return {"team": name, "standing": places.get(name),
+                    "gp": plain(line["gp"]) if line else 0, "points": plain(line["points"]) if line else 0,
+                    "record": [plain(line[k]) for k in ("wins", "losses", "ot_losses")] if line else [0, 0, 0],
+                    "season": ranked(line), "last10": ranked(lines.get(("last10", i))),
+                    "facing": {g: list(v[name]) for g, v in allowed.items() if name in v} or None,
+                    "games": [g for g in games[i] if weeks[0][0] <= g["date"] <= weeks[1][-1] or g["date"] in ahead]}
+
+        return {"today": today.isoformat(), "season_name": season, "scoring": scoreset is not None, "light": LIGHT_NIGHT,
+                "average": {g: round(sum(x for x, _ in v.values()) / len(v), 2) for g, v in allowed.items()} or None,
+                "weeks": [{"from": w[0], "to": w[-1], "nights": {d: nights.get(d, 0) for d in w}} for w in weeks],
+                "stats": stats, "teams": sorted((team(i) for i in games), key=lambda t: t["team"])}
+
+    # ---------- one team: what is the same in every league ----------
 
     def facts(self, abbreviation: str, today: dt.date) -> dict | None:
         key = (abbreviation.upper(), today)
@@ -72,13 +135,8 @@ class Teams:
         connection = self.cards.connect()
         try:
             cursor = connection.cursor()
-
-            def ask(sql, *params):
-                cursor.execute(sql, params)
-                names = [c[0] for c in cursor.description]
-                return [dict(zip(names, row)) for row in cursor.fetchall()]
-
-            teams = {t["id"]: t["abbrev"] for t in ask("SELECT TeamID AS id, Abbreviation AS abbrev FROM Reference.Teams")}
+            ask = lambda sql, *params: asked(cursor, sql, *params)
+            teams = {t["id"]: t["abbrev"] for t in ask(TEAMS_SQL)}
             ids = {i for i, name in teams.items() if name == abbreviation}
             schedule = ask(SCHEDULE_SQL, start) if ids else []
             # The id that plays this season.
@@ -317,6 +375,12 @@ class Teams:
                 for owner, rows in reversed(holders(plan)) for r in rows if r["player_id"] in wanted}
 
 
+def asked(cursor, sql: str, *params) -> list:
+    cursor.execute(sql, params)
+    names = [c[0] for c in cursor.description]
+    return [dict(zip(names, row)) for row in cursor.fetchall()]
+
+
 def power_units(lineup: list) -> list:
     """The game's two power-play units. The stored ones group players by time together, which now and
     then cuts five in two (3 and 2, the real second unit left out): then the five most used on the
@@ -327,6 +391,8 @@ def power_units(lineup: list) -> list:
         return [used[:5], used[5:10]]
     return stored
 
+
+TEAMS_SQL = "SELECT TeamID AS id, Abbreviation AS abbrev FROM Reference.Teams"
 
 SCHEDULE_SQL = """
     SELECT s.GameDate AS date, s.StartTimeUTC AS start_utc, s.HomeTeamID AS home_id, s.AwayTeamID AS away_id

@@ -17,11 +17,10 @@ export function NoPlan() {
     <br /><button type="button" class="btn primary small" style="margin-top: 10px" onClick=${() => askRefresh('quick')}>Make a plan</button>
     <span class="dim pull-hint"> or pull down</span></div>`;
 }
-const QUERY = `(min-width: ${WIDE_PX}px)`;
-
-// Whether the window is wide enough for the PC layout, following it as the window is resized.
-export function useWide() {
-  const media = typeof matchMedia === 'function' ? matchMedia(QUERY) : null;
+// Whether the window is wide enough for the PC layout (or `px` wide), following it as the window is
+// resized.
+export function useWide(px = WIDE_PX) {
+  const media = typeof matchMedia === 'function' ? matchMedia(`(min-width: ${px}px)`) : null;
   const [wide, setWide] = useState(() => !!media && media.matches);
   useEffect(() => {
     if (!media) return undefined;

@@ -146,6 +146,9 @@ export const TEAMS = {
 const NICKNAME = / (Maple Leafs|Blue Jackets|Golden Knights|Red Wings|\S+)$/;
 export const teamPlace = (abbr) => (TEAMS[abbr] ? TEAMS[abbr][0].replace(NICKNAME, '') : abbr);     // "Detroit"
 
+// "Detroit", and which of New York's two.
+export const teamLabel = (abbr) => ({ NYR: 'NY Rangers', NYI: 'NY Islanders' }[abbr] || teamPlace(abbr));
+
 // A team's name or logo as a link to its page; the bare thing for one that has none (a team of old).
 // Not inside a game's card, where the whole card opens the game.
 export function TeamLink({ abbr, children }) {

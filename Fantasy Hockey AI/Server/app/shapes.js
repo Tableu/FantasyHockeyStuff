@@ -203,6 +203,27 @@ export function PageShape({ wide, shown, tabs, overview, groups }) {
     <div class="pl-right"><div inert><${PageTabs} label="Sections" tabs=${tabs} value=${shown} onPick=${still} /></div><div class="pl-body">${section}</div></div></div>`;
 }
 
+// ---------- Teams ----------
+
+// `views`: the tab's own [id, label]s; `beside`: the standings have a column of their own.
+export function TeamsShape({ view, views, league, beside }) {
+  const rows = (n, w, cells) => times(n, (i) => html`<tr><th scope="row"><span class="tt-team"><${ShLogo} /><${Sh} w=${w || nameW(i)} /></span></th>${cells}</tr>`);
+  const numbers = (widths) => widths.map((w) => html`<td class="n"><${Sh} w=${w} /></td>`);
+  const bar = (...widths) => html`<div class="bar">${widths.map((w) => html`<${Sh} w=${w} h=${34} />`)}</div>`;
+  const key = html`<p class="tt-key"><${Sh} w=${200} /></p>`;
+  const standings = html`${bar(212)}${times(beside ? 4 : 2, (k) => html`<table class="tt tt-standings"><thead><tr><th scope="col" class="tm">${['Atlantic', 'Metropolitan', 'Central', 'Pacific'][k]}</th><th scope="col" class="n">GP</th><th scope="col" class="n rec">Record</th>
+    <th scope="col" class="n">Pts</th><th scope="col" class="n ten">L10</th><th scope="col" class="n strk">Strk</th></tr></thead><tbody class="late">${rows(8, 0, numbers([16, 52, 18, 38, 18]))}</tbody></table>`)}`;
+  const shown = html`<div class="tt-top"><${PageTabs} label="Teams views" tabs=${views} value=${view} onPick=${still} /></div>
+    ${view === 'week' ? html`${league ? bar(160, 104) : bar(160)}${key}<table class="tt tt-week"><thead><tr><th scope="col" class="tm">Team</th>
+        ${times(7, () => html`<th scope="col" class="day"><${Sh} w=${18} /><br /><${Sh} w=${12} /></th>`)}<th scope="col" class="n"></th><th scope="col" class="n lt">Light</th></tr></thead>
+        <tbody class="late">${rows(24, 30, html`${times(7, (d) => html`<td>${d % 2 === 0 && html`<${Sh} w="100%" h=${27} />`}</td>`)}${numbers([10, 10])}`)}</tbody></table>`
+      : view === 'stats' ? html`${bar(208, 116)}${key}<table class="tt tt-stats"><thead><tr><th scope="col" class="tm">Team</th>${times(5, () => html`<th scope="col" class="n"><${Sh} w=${24} /></th>`)}</tr></thead>
+        <tbody class="late">${rows(24, 0, numbers([28, 28, 28, 28, 28]))}</tbody></table>`
+        : view === 'opponents' ? html`${bar(224)}${key}<ol class="tt-face late">${times(16, (i) => html`<li><span class="tt-place"><${Sh} w=${10} /></span><${ShLogo} /><span class="tt-allow"><span class="tt-line"><${Sh} w=${nameW(i)} /><${Sh} w=${28} /></span>
+          <span class="tt-track"></span></span><span class="tt-next"><span><${Sh} w=${84} /></span><${Sh} w=${92} /></span></li>`)}</ol>` : standings}`;
+  return html`<${Hold}>${beside ? html`<div class="tt-cols"><section class="tt-left">${standings}</section><section class="tt-right">${shown}</section></div>` : shown}</${Hold}>`;
+}
+
 // ---------- the app ----------
 
 // The screen a tab opens, before the app knows its league.

@@ -47,6 +47,8 @@ league the caller's cookie doesn't link -- with {"add": true} when it links none
                                career, and in a league his owner, points and projections (playercard.py);
                                id = the database's or the NHL's;
                                works without a league. 404 for no such player, 503 with the database down
+    GET  /teams                every team: standing, record, ranked stats, its games this fantasy week and
+                               next, and in a league the fantasy points it allows (teamcard.py)
     GET  /team/{abbreviation}  one team's page (DET): its season and last ten against the other teams, lines,
                                players, games, and in a league the points it gives up and its players'
                                owners (teamcard.py); works without a league. 404, 503 as the player's
@@ -767,6 +769,20 @@ def make_app(worker: Worker) -> FastAPI:
                 **cards.view(facts, today, configs[chosen.name].week_starts_on if chosen else "MON",
                              scoresets[chosen.name] if chosen else None, plan,
                              lambda nhl_id, team: live_games.headshot(nhl_id, team, today))}
+
+    @app.get("/teams")
+    def get_teams(league: str | None = None):
+        """Every team (teamcard.py), in the caller's league or, with none, without fantasy."""
+        chosen = worker.league_or_none(league)
+        today = worker.today()
+        try:
+            calendar = team_pages.calendar(today)
+        except playercard.DatabaseDown as error:
+            print(f"/teams: {error}", file=sys.stderr)
+            raise HTTPException(503, "team stats are unavailable right now")
+        return {"league": chosen.name if chosen else None,
+                **team_pages.everyone(calendar, today, configs[chosen.name].week_starts_on if chosen else "MON",
+                                      scoresets[chosen.name] if chosen else None)}
 
     @app.get("/team/{abbreviation}")
     def get_team(abbreviation: str, league: str | None = None):

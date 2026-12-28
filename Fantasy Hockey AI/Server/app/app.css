@@ -1096,3 +1096,82 @@ table.pl-table.games tr.open { cursor: pointer; }
 @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: .55; } }
 @media (prefers-reduced-motion: reduce) { .late { animation: late .01s .15s both; } }
 .slow-note { position: fixed; left: 50%; bottom: calc(60px + env(safe-area-inset-bottom)); z-index: 40; transform: translateX(-50%); padding: 7px 14px; border: 1px solid var(--rule-strong); border-radius: 16px; background: var(--ground-3); box-shadow: 0 4px 14px var(--shadow); color: var(--text-2); font-size: 12.5px; font-weight: 600; pointer-events: none; animation: late .2s both; }
+
+/* Teams (teams.js): the views' tabs and each table's header stay at the top. */
+.tt-top { position: sticky; top: 0; z-index: 4; background: var(--ground); }
+.tt-key { display: flex; flex-wrap: wrap; gap: 2px 12px; margin: 0; padding: 0 12px 8px; font-size: 11.5px; line-height: 1.4; }
+.tt-key .hi, table.tt .hi { color: var(--high); }
+.tt-key .lo, table.tt .lo { color: var(--low); }
+.tt-key .light, table.tt th.light { color: var(--warn); }
+table.tt { width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 0; }
+table.tt th, table.tt td { height: 32px; padding: 0 4px; border-bottom: 1px solid var(--rule); white-space: nowrap; font-size: 12.5px; }
+table.tt thead th { position: sticky; top: 45px; z-index: 3; height: 26px; border-bottom: 0; background: var(--ground-3); color: var(--text-3); font-size: 10.5px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; text-align: right; }
+table.tt thead th.tm { padding-left: 12px; text-align: left; }
+table.tt tbody th { padding-left: 12px; text-align: left; font-size: 13.5px; font-weight: 500; overflow: hidden; }
+table.tt th:last-child, table.tt td:last-child { padding-right: 12px; }
+table.tt .n { text-align: right; font-family: var(--mono); }
+table.tt thead .n { font-family: var(--sans); }
+table.tt td.dim { color: var(--text-2); }
+table.tt button.sort { height: 38px; padding: 0; border: 0; background: none; color: inherit; font: inherit; letter-spacing: inherit; text-transform: inherit; white-space: nowrap; cursor: pointer; }
+table.tt button.sort.on { color: var(--you); }
+table.tt .tlink { display: inline-flex; min-width: 0; max-width: 100%; vertical-align: middle; }
+.tt-team { display: inline-flex; align-items: center; gap: 7px; min-width: 0; }
+.tt-team .logo-img, .tt-team .logo { width: 24px; height: 24px; }
+.tt-name { overflow: hidden; text-overflow: ellipsis; }
+table.tt-week thead th { height: 38px; }
+table.tt-week .tm { width: 18.6%; }
+table.tt-week .day { width: 8.4%; padding: 0; line-height: 1.3; letter-spacing: 0; text-transform: none; text-align: center; }
+table.tt-week .day .mono { font-size: 10px; font-weight: 400; }
+table.tt-week thead .n { width: 10.2%; padding-left: 0; }
+table.tt-week thead .lt { width: 12.4%; }
+table.tt-week tbody th { font-size: 13px; font-weight: 600; }
+table.tt-week .tt-team { gap: 5px; }
+.app:not(.wide) table.tt-week tbody th { padding-left: 8px; padding-right: 0; }
+.app:not(.wide) table.tt-week .logo-img, .app:not(.wide) table.tt-week .logo { width: 21px; height: 21px; }
+.app:not(.wide) .tt-game { font-size: 10.5px; letter-spacing: -.01em; }
+table.tt-week td:not(.n) { padding: 2px 1px; }
+table.tt-week .left { font-size: 14px; font-weight: 600; }
+table.tt-week td.lt { color: var(--text-3); }
+table.tt-week td.lt.some { color: var(--warn); }
+.tt-game { display: flex; align-items: center; justify-content: center; height: 27px; border-radius: 3px; background: var(--ground-3); font-size: 11px; font-weight: 600; }
+.tt-game.hi { background: var(--high-bg); }
+.tt-game.lo { background: var(--low-bg); }
+.tt-game.gone { opacity: .4; }
+table.tt-standings { margin-bottom: 8px; }
+table.tt-standings .tm { width: 41%; color: var(--text-2); }
+table.tt-standings thead .n { width: 8%; }
+table.tt-standings thead .rec { width: 17%; }
+table.tt-standings thead .ten { width: 13.5%; }
+table.tt-standings thead .strk { width: 12.5%; }
+table.tt-standings tbody th { padding-left: 8px; }
+table.tt-standings td.pts { font-size: 13.5px; font-weight: 600; }
+table.tt-standings tr.cut th, table.tt-standings tr.cut td { border-bottom-color: var(--rule-strong); }
+.tt-place { display: inline-block; width: 18px; margin-right: 8px; vertical-align: middle; text-align: right; font-family: var(--mono); font-size: 12px; color: var(--text-3); }
+.tt-key .hot, table.tt .hot { color: var(--hot); }
+.tt-key .cold, table.tt .cold { color: var(--cold); }
+table.tt-stats thead th { height: 38px; }
+table.tt-stats thead .tm { width: 37%; }
+table.tt-stats thead .n { letter-spacing: 0; text-transform: none; }
+.tt-face { margin: 0; padding: 0; list-style: none; }
+.tt-face li { display: flex; align-items: center; gap: 10px; height: 46px; padding: 0 12px; box-sizing: border-box; border-bottom: 1px solid var(--rule); font-size: 13.5px; }
+.tt-face .tt-place { flex: none; margin: 0; }
+.tt-face .logo-img, .tt-face .logo { width: 28px; height: 28px; }
+.tt-allow { flex: 1; min-width: 0; }
+.tt-allow .tt-line { display: flex; justify-content: space-between; align-items: baseline; font-weight: 600; }
+.tt-allow .mono.hi { color: var(--high); }
+.tt-allow .mono.lo { color: var(--low); }
+.tt-allow .tt-track { display: block; height: 5px; margin-top: 4px; border-radius: 3px; background: var(--chip-bg); overflow: hidden; }
+.tt-allow .tt-track > span { display: block; height: 100%; border-radius: 3px; background: var(--faint-line); }
+.tt-allow .tt-track > .hi { background: var(--high); }
+.tt-allow .tt-track > .lo { background: var(--low); }
+.tt-next { flex: none; width: 104px; font-size: 11px; line-height: 1.35; color: var(--text-2); }
+.tt-next > span { display: block; }
+.app.wide .tt-next { width: 200px; }
+.tt-cols { display: grid; grid-template-columns: 440px minmax(0, 1fr); align-items: start; }
+.tt-left { border-right: 1px solid var(--rule); min-height: 100%; }
+.tt-left table.tt thead th { top: 0; }
+.tt-tight .seg button { padding: 0 9px; white-space: nowrap; }
+.app.wide table.tt-week .tm { width: 23%; }
+.app.wide table.tt-week .day { width: 8.8%; }
+.app.wide table.tt-week thead .n { width: 7%; }
+.app.wide table.tt-week thead .lt { width: 8.4%; }

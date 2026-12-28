@@ -11,6 +11,7 @@ import { Players } from './players.js';
 import { Plan } from './plan.js';
 import { Games, Game } from './games.js';
 import { Matchup } from './matchup.js';
+import { Teams, TeamsHold } from './teams.js';
 import { PlayerPage } from './player.js';
 import { TeamPage } from './team.js';
 import { store, teamPlace, StillLoading, Problem, ThemeSwitch } from './ui.js';
@@ -18,7 +19,7 @@ import { TabShape, LogShape, MoreShape } from './shapes.js';
 import { useWide, useEscape, REFRESH_EVENT } from './layout.js';
 
 const TABS = [
-  ['roster', 'Roster'], ['players', 'Players'], ['plan', 'Plan'], ['games', 'Games'], ['matchup', 'Matchup'],
+  ['roster', 'Roster'], ['players', 'Players'], ['plan', 'Plan'], ['games', 'Games'], ['teams', 'Teams'], ['matchup', 'Matchup'],
 ];
 // The tabs that need a fantasy league (a plan): a browser with none sees the rest (2026-12-25).
 const FANTASY_TABS = new Set(['roster', 'players', 'plan', 'matchup']);
@@ -656,7 +657,7 @@ function App() {
       ? html`<${PlayerPage} ...${shared} id=${p.id} onName=${(name) => { playerNames[p.id] = name.split(' ').slice(1).join(' ') || name; }} />`
       : html`<${TeamPage} ...${shared} team=${p.id} game=${p.game} view=${p.view} />`}</${Guard}>`;
   });
-  const pull = usePull(screen, () => refresh('quick'), fantasy && !wide && !route.game && tab !== 'games'
+  const pull = usePull(screen, () => refresh('quick'), fantasy && !wide && !route.game && tab !== 'games' && tab !== 'teams'
     && !running);
 
   if (adding) return html`<${AddLeague} onAdded=${added} onCancel=${() => setAdding(false)} />`;
@@ -675,11 +676,12 @@ function App() {
         ${error && !savedAt && html`<${Problem} onRetry=${status ? null : askStatus}>${error}</${Problem}>`}
         <main class=${`screen ${fill ? 'fill' : ''}`} ref=${screen}>
           <${Guard} key=${`${league}/${games ? 'games' : tab}`}>
-          ${!status ? !error && html`<${TabShape} tab=${opening} wide=${wide} />`
+          ${!status ? !error && (opening === 'teams' ? html`<${TeamsHold} league=${league} wide=${wide} />` : html`<${TabShape} tab=${opening} wide=${wide} />`)
             : games ? html`<${Games} league=${league} version=${version} wide selected=${route.game || null} view=${route.view || 'summary'} />`
               : tab === 'more' ? html`<${More} status=${status} league=${league} onLeague=${chooseLeague} version=${version} onLogout=${logout} onRefresh=${refresh} running=${running} onAdd=${openAdd} onRemove=${remove} />`
                 : tab === 'players' ? html`<${Players} league=${league} version=${version} wide />`
                   : tab === 'plan' ? html`<${Plan} league=${league} version=${version} wide />`
+                  : tab === 'teams' ? html`<${Teams} league=${league} version=${version} wide />`
                     : tab === 'matchup' ? html`<${Matchup} league=${league} version=${version} wide />`
                       : html`<${Roster} league=${league} version=${version} wide />`}
           </${Guard}>
@@ -712,9 +714,10 @@ function App() {
       ${pull > 0 && html`<div class="pull" style=${`height: ${pull}px`} aria-hidden="true">
         <span>${pull >= PULL_PX ? 'Release to refresh' : 'Pull to refresh'}</span></div>`}
       <${Guard} key=${`${league}/${tab}`}>
-      ${!status ? !error && html`<${TabShape} tab=${opening} wide=${wide} />`
+      ${!status ? !error && (opening === 'teams' ? html`<${TeamsHold} league=${league} wide=${wide} />` : html`<${TabShape} tab=${opening} wide=${wide} />`)
         : tab === 'more'
         ? html`<${More} status=${status} league=${league} onLeague=${chooseLeague} version=${version} onLogout=${logout} onRefresh=${refresh} running=${running} onAdd=${openAdd} onRemove=${remove} />`
+        : tab === 'teams' ? html`<${Teams} league=${league} version=${version} />`
         : tab === 'roster' && league
           ? html`<${Roster} league=${league} version=${version} />`
           : tab === 'players' && league

@@ -230,3 +230,79 @@ def test_database_down_is_a_503(server_app, monkeypatch):
     monkeypatch.setattr(teamcard.Teams, "facts", teamcard.Teams(playercard.Cards(connect=refuse)).facts)
     got = call("GET", "/team/UTA")
     assert got.status_code == 503 and "08001" not in got.text
+
+
+# ---------- GET /teams ----------
+
+def everyone(pages, scores=Scores, starts_on="MON"):
+    out = pages.everyone(pages.calendar(TODAY), TODAY, starts_on, scores)
+    json.dumps(out, allow_nan=False)
+    return out, {t["team"]: t for t in out["teams"]}
+
+
+def test_every_team_agrees_with_its_page(pages):
+    out, teams = everyone(pages)
+    one = page(pages)
+    uta = teams["UTA"]
+    assert list(teams) == ["DET", "MTL", "UTA"]                     # who plays this season: Utah once, not its old id
+    assert uta["standing"] == one["standing"] and uta["record"] == one["record"]["all"] and (uta["gp"], uta["points"]) == (2, 2)
+    assert out["stats"] == ["cf_pct"] and uta["season"] == [one["stats"]["season"]["cf_pct"][:2]] and uta["last10"] == [[40, 2]]
+    assert uta["facing"] == {g: [f["value"], f["place"]] for g, f in one["facing"].items()}
+    assert out["average"] == {g: f["average"] for g, f in one["facing"].items()}
+    assert teams["DET"]["season"] is None and teams["DET"]["record"] == [0, 0, 0] and teams["DET"]["facing"] is None     # no game yet
+    assert teams["MTL"]["standing"] is None
+
+
+def test_every_team_s_weeks(pages):
+    out, teams = everyone(pages)
+    assert [(w["from"], w["to"]) for w in out["weeks"]] == [("2026-12-21", "2026-12-27"), ("2026-12-28", "2027-01-03")]
+    assert out["weeks"][0]["nights"]["2026-12-22"] == 1 and out["weeks"][0]["nights"]["2026-12-23"] == 0 and out["light"] == 7
+    assert teams["UTA"]["games"] == [{"date": "2026-12-22", "opp": "MTL", "home": False}, {"date": "2026-12-26", "opp": "MTL", "home": True},
+                                     {"date": "2026-12-29", "opp": "DET", "home": False}]        # the 20th was last week
+    sunday, _ = everyone(pages, starts_on="SUN")
+    assert sunday["weeks"][0]["from"] == "2026-12-20" and len(sunday["weeks"][1]["nights"]) == 7
+
+
+def test_the_next_games_past_the_two_weeks(pages, monkeypatch):
+    monkeypatch.setitem(globals(), "GAMES", [("2026-12-20", UTA, MTL, 3, 1)])
+    calendar = pages.calendar(TODAY)
+    calendar["games"] += [{"date": d, "home_id": MTL, "away_id": DET} for d in ("2027-01-10", "2027-01-12", "2027-01-14")]
+    teams = {t["team"]: t for t in pages.everyone(calendar, TODAY)["teams"]}
+    assert [g["date"] for g in teams["MTL"]["games"]] == ["2026-12-26", "2027-01-10"]
+    assert [g["date"] for g in teams["DET"]["games"]] == ["2026-12-29", "2027-01-10"]
+
+
+def test_every_team_without_a_league_or_files(pages, tmp_path):
+    out, teams = everyone(pages, scores=None)
+    assert out["scoring"] is False and out["average"] is None and all(t["facing"] is None for t in out["teams"])
+    assert teams["UTA"]["season"] == [[40, 2]]
+    for f in tmp_path.glob("*.parquet"):
+        f.unlink()
+    bare, teams = everyone(pages)
+    assert bare["stats"] == [] and teams["UTA"]["season"] is None and teams["UTA"]["standing"] is None and len(teams["UTA"]["games"]) == 3
+
+
+def test_calendar_is_read_once(pages):
+    before = Connection.opened
+    pages.calendar(TODAY), pages.calendar(TODAY)
+    assert Connection.opened == before + 1
+    pages.calendar(TODAY + dt.timedelta(days=1))
+    assert Connection.opened == before + 2
+
+
+def test_teams_endpoint(pages, server_app, added_league, make_user, monkeypatch):
+    _, call, _ = server_app
+    calendar = pages.calendar(TODAY)
+    monkeypatch.setattr(teamcard.Teams, "calendar", lambda self, today: calendar)
+    got = call("GET", "/teams")
+    assert got.status_code == 200 and got.json()["league"] is None and len(got.json()["teams"]) == 3 and got.json()["scoring"] is False
+    _, cookie = make_user(added_league.name)
+    assert call("GET", "/teams", cookie).json()["league"] == added_league.name
+    assert call("GET", f"/teams?league={added_league.name}").status_code == 404
+
+    def refuse():
+        raise pyodbc.OperationalError("08001", "no server")
+    monkeypatch.undo()
+    monkeypatch.setattr(teamcard.Teams, "calendar", teamcard.Teams(playercard.Cards(connect=refuse)).calendar)
+    down = call("GET", "/teams")
+    assert down.status_code == 503 and "08001" not in down.text

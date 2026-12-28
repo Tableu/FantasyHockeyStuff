@@ -29,7 +29,7 @@ const vsLink = (g) => html`${g.home ? '' : '@'}<${TeamLink} abbr=${g.opp} />`;
 // ---------- the stats ----------
 
 // [label, how it is written, what it is, 'luck' = cold or hot instead of good or bad].
-const STATS = {
+export const STATS = {
   cf_pct: ['CF%', f1, 'Share of shot attempts at 5v5'], xg_pct: ['xG%', f1, 'Share of expected goals at 5v5'],
   high_danger_pct: ['High-danger %', f1, 'Share of high-danger chances at 5v5'], gf_pct: ['GF%', f1, 'Share of goals at 5v5'],
   goals_pg: ['Goals/g', f2, 'Goals per game, shootouts left out'], xg_pg: ['xGF/g', f2, 'Expected goals per game'],
