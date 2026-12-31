@@ -3,7 +3,8 @@
 // page. Leaders: the first few in each stat, a heading opening everyone. Stats: a sortable table, in
 // the player page's groups and colours. Trends: who has changed most lately, and whose luck should
 // turn. In a league your players are blue and free agents tagged. The free agents worth adding are
-// players.js's. The numbers are last night's.
+// players.js's. The numbers are last night's. On a PC (plan pc-layout.md) each table and list is a box,
+// and a window with the room shows every stat in one table under the groups' names.
 import { html, useState, useMemo, useRef } from './vendor/htm-preact-3.1.1.mjs';
 import { api } from './api.js';
 import { useAnswer, useWide } from './layout.js';
@@ -14,7 +15,8 @@ import { NhlPlayersShape, SEARCH_ICON } from './shapes.js';
 const VIEWS = [['leaders', 'Leaders'], ['stats', 'Stats'], ['trends', 'Trends']];
 const SPANS = [['season', 'Season'], ['last10', 'Last 10']];
 const POSITIONS = [['S', 'All', 'Skaters'], ['F', 'F', 'Forwards'], ['D', 'D', 'Defensemen'], ['G', 'G', 'Goalies']];
-const ROOMY_PX = 1280;                     // a window this wide shows the advanced stats in one table
+const ROOMY_PX = 1280;                     // a window this wide shows the advanced stats in one table,
+const FULL_PX = 1760;                      // and one this wide every stat
 const ROWS = 50;                           // the table's rows at first, and with each "Show more"
 const REGULAR = { S: 10, G: 4 };           // last games (a goalie's starts) enough for a trend
 const FREE = { team: null };
@@ -53,15 +55,30 @@ const GOALIE_GROUPS = [
   ['Luck', ['sv_pct_vs_career', 'high_danger_sv_pct'], 'sv_pct_vs_career'],
 ];
 const COUNTED = new Set(['Main', 'Extra']);
+const EVERYTHING = 'Everything';
 const across = (groups, names) => groups.filter(([name]) => names.includes(name)).flatMap(([, keys]) => keys);
 const ROOMY_SKATERS = [['Main', ['gp', 'goals', 'assists', 'points', 'toi_pg', 'ppp', 'shp', 'shots', 'hits', 'blocks', 'pim'], 'points'],
   ['Advanced', across(SKATER_GROUPS, ['Shooting', 'Role', 'On ice', 'Luck']), 'ixg_pg']];
 const ROOMY_GOALIES = [['Main', ['gp', 'wins', 'losses', 'ot_losses', 'shutouts', 'gaa', 'saves', 'sv_pct'], 'wins'],
   ['Advanced', [...new Set(across(GOALIE_GROUPS, ['Stopping', 'Workload', 'Team', 'Luck']))].filter((k) => k !== 'shutouts'), 'gsax']];
-const groupsFor = (goalie, roomy) => (goalie ? (roomy ? ROOMY_GOALIES : GOALIE_GROUPS) : roomy ? ROOMY_SKATERS : SKATER_GROUPS);
+// Every stat at once: what he has counted, then the groups, each under its name (`BANDS`, by its first column).
+const FULL_SKATERS = [[EVERYTHING, ROOMY_SKATERS.flatMap(([, keys]) => keys), 'points']];
+const FULL_GOALIES = [[EVERYTHING, [...ROOMY_GOALIES[0][1].filter((k) => k !== 'sv_pct'), ...ROOMY_GOALIES[1][1]], 'wins']];
+const BANDS = Object.fromEntries([...SKATER_GROUPS, ...GOALIE_GROUPS].filter(([name]) => !COUNTED.has(name)).map(([name, keys]) => [keys[0], name]));
+const bandsOf = ([name, keys], span) => (name !== EVERYTHING ? null : keys.reduce((bands, key, i) => {
+  if (i === 0 || BANDS[key]) bands.push([i === 0 ? SPANS.find(([id]) => id === span)[1] : BANDS[key], 0]);
+  bands[bands.length - 1][1] += 1;
+  return bands;
+}, []));
+// `room`: 0 a phone or a narrow window, 1 ROOMY_PX, 2 FULL_PX.
+const groupsFor = (goalie, room) => (goalie ? [GOALIE_GROUPS, ROOMY_GOALIES, FULL_GOALIES] : [SKATER_GROUPS, ROOMY_SKATERS, FULL_SKATERS])[room];
+const useRoom = (wide) => { const roomy = useWide(ROOMY_PX), full = useWide(FULL_PX); return !wide ? 0 : full ? 2 : roomy ? 1 : 0; };
+// A box as wide as its columns need: a short table is not pulled across a wide window.
+const boxWidth = (columns) => `max-width: ${260 + 72 * columns}px`;
 
 const SKATER_LEADERS = [['points', 'Points'], ['goals', 'Goals'], ['assists', 'Assists'], ['ppp', 'PP points'], ['shots', 'Shots'], ['hits', 'Hits'], ['blocks', 'Blocks'], ['toi_pg', 'Ice time']];
 const GOALIE_LEADERS = [['wins', 'Wins'], ['sv_pct', 'Save %'], ['gsax', 'Goals saved'], ['gaa', 'GAA'], ['shutouts', 'Shutouts'], ['quality_start_pct', 'Quality starts %']];
+const TIMES = new Set(['toi_pg', 'toi_5v5_pg', 'pp_toi_pg']);              // as 23:51: a wider column
 const PER_GAME = new Set(['toi_pg', 'gaa', ...Object.keys(ADVANCED)]);       // a leader needs games enough to rank
 
 // ---------- the players ----------
@@ -106,33 +123,37 @@ const Who = ({ p, name, size = 30 }) => html`<${PlayerBlock} id=${p.id} name=${n
 
 // ---------- the views ----------
 
-function Leaders({ people, nameOf, goalie, span, count, open }) {
+function Leaders({ people, nameOf, goalie, span, count, open, size }) {
   return html`<div class="np-cards">${(goalie ? GOALIE_LEADERS : SKATER_LEADERS).map(([key, label]) => html`<section class="np-card">
     <h2><button type="button" title=${`${stat(key)[2]}: see everyone`} onClick=${() => open(key)}>${label}<span aria-hidden="true">›</span></button></h2>
     ${inOrder(PER_GAME.has(key) ? people.filter((p) => p.ranked(span)) : people, key, span).slice(0, count).map((p) => html`<div class="np-row">
-      <${Who} p=${p} name=${nameOf(p)} size=${26} /><span class="np-v">${stat(key)[1](p.of(span, key))}</span></div>`)}</section>`)}</div>`;
+      <${Who} p=${p} name=${nameOf(p)} size=${size} /><span class="np-v">${stat(key)[1](p.of(span, key))}</span></div>`)}</section>`)}</div>`;
 }
 
 // What the table counts and what its colours say; `count` a shape while it is not known.
-function StatsKey({ group, count, pos }) {
+function StatsKey({ group, count, pos, ranked = !COUNTED.has(group[0]) && group[0] !== EVERYTHING }) {
   const [name, keys] = group, counted = COUNTED.has(name), kinds = new Set(counted ? [] : keys.map((k) => (stat(k)[3] === 'luck' ? 'luck' : 'rank')));
-  return html`<p class="tt-key"><span class="dim">${count} ${{ S: 'skaters', F: 'forwards', D: 'defensemen', G: 'goalies' }[pos]}${counted ? '' : ' with enough games to rank'}</span>
+  return html`<p class="tt-key"><span class="dim">${count} ${{ S: 'skaters', F: 'forwards', D: 'defensemen', G: 'goalies' }[pos]}${ranked ? ' with enough games to rank' : ''}</span>
     ${kinds.has('rank') && html`<span class="hi">Green: best third</span><span class="lo">Red: worst third</span>`}
     ${kinds.has('luck') && html`<span class="hot">Orange: running hot</span><span class="cold">Blue: running cold</span>`}</p>`;
 }
 
-function Stats({ people, nameOf, group, span, sort, setSort, rows, more, pos }) {
+function Stats({ people, nameOf, group, span, sort, setSort, rows, more, pos, wide }) {
   const [name, keys, first] = group, counted = COUNTED.has(name);
   const by = sort && keys.includes(sort.key) ? sort : { key: first, desc: true };
-  const list = inOrder(counted ? people : people.filter((p) => p.ranked(span)), by.key, span, by.desc);
+  // By a rate, only those with enough games for one: a single good night would lead it.
+  const ranked = name === EVERYTHING ? !!ADVANCED[by.key] : !counted;
+  const list = inOrder(ranked ? people.filter((p) => p.ranked(span)) : people, by.key, span, by.desc);
+  const bands = bandsOf(group, span), starts = (k, i) => (bands && (i === 0 || BANDS[k]) ? 'np-start' : '');
   const tap = (key) => setSort({ key, desc: by.key === key ? !by.desc : true });
   return html`
-    <${StatsKey} group=${group} count=${list.length} pos=${pos} />
-    <table class=${`tt np-table ${keys.length === 6 ? 'np-six' : ''}`}>
-      <thead><tr><th scope="col" class="tm">Player</th>${keys.map((k) => html`<${SortHead} id=${k} label=${headOf(k)} title=${stat(k)[2]} cls="n" sort=${by} onSort=${tap} />`)}</tr></thead>
-      <tbody>${list.slice(0, rows).map((p) => html`<tr key=${p.id}><th scope="row"><${Who} p=${p} name=${nameOf(p)} /></th>
-        ${keys.map((k) => html`<td class=${`n ${counted ? '' : toneOf(p, span, k)} ${k === by.key ? 'np-by' : ''}`}>${stat(k)[1](p.of(span, k))}</td>`)}</tr>`)}</tbody>
-    </table>
+    <${StatsKey} group=${group} count=${list.length} pos=${pos} ranked=${ranked} />
+    <section class=${wide ? 'float np-float' : ''} style=${wide ? boxWidth(keys.length) : ''}><table class=${`tt np-table ${keys.length === 6 && !wide ? 'np-six' : ''} ${bands ? 'np-full' : ''}`}>
+      ${bands && html`<colgroup><col class="np-who-col" />${keys.map((k) => html`<col class=${TIMES.has(k) ? 'np-time-col' : ''} />`)}</colgroup>`}
+      <thead>${bands && html`<tr class="np-bands"><th></th>${bands.map(([label, n]) => html`<th scope="colgroup" colspan=${n} class="np-start">${label}</th>`)}</tr>`}<tr><th scope="col" class="tm">Player</th>${keys.map((k, i) => html`<${SortHead} id=${k} label=${headOf(k)} title=${stat(k)[2]} cls=${`n ${starts(k, i)}`} sort=${by} onSort=${tap} />`)}</tr></thead>
+      <tbody>${list.slice(0, rows).map((p) => html`<tr key=${p.id}><th scope="row"><${Who} p=${p} name=${nameOf(p)} size=${wide ? 36 : 30} /></th>
+        ${keys.map((k, i) => html`<td class=${`n ${starts(k, i)} ${counted ? '' : toneOf(p, span, k)} ${k === by.key ? 'np-by' : ''}`}>${stat(k)[1](p.of(span, k))}</td>`)}</tr>`)}</tbody>
+    </table></section>
     ${list.length > rows && html`<button type="button" class="np-more" onClick=${more}>Show ${Math.min(ROWS, list.length - rows)} more of ${list.length - rows}</button>`}
     ${!list.length && html`<p class="empty">No players to show.</p>`}`;
 }
@@ -159,23 +180,23 @@ const GOALIE_TRENDS = [
 const TrendsKey = ({ luck, goalie }) => html`<p class="tt-key"><span class="dim">${luck ? 'Mostly luck, so it tends to even out: hot players usually cool, cold ones usually pick up.'
   : goalie ? `Goalies with ${REGULAR.G} or more recent starts.` : 'Regulars: their last 10 games against their season.'}</span></p>`;
 
-function Trends({ people, nameOf, trend, goalie, count }) {
+function Trends({ people, nameOf, trend, goalie, count, wide }) {
   const [, compared, up, down, read, write, change] = trend, luck = !write;
   const list = people.filter((p) => p.ranked('season') && p.last10 && p.of('last10', 'gp') >= REGULAR[goalie ? 'G' : 'S'])
     .map((p) => ({ p, ...read(p) })).filter((r) => r.change).sort((a, b) => b.change - a.change || a.p.name.localeCompare(b.p.name));
-  const side = (title, tone, rows) => html`<section><h2 class=${`np-side ${tone}`}>${title}<span>${compared}</span></h2>
-    ${rows.map((r) => html`<div class="np-row"><${Who} p=${r.p} name=${nameOf(r.p)} /><span class="np-from">${luck ? r.note : `${write(r.was)} → ${write(r.now)}`}</span><span class=${`np-v ${tone}`}>${change(r.change)}</span></div>`)}
+  const side = (title, tone, rows) => html`<section class=${wide ? 'float' : ''}><h2 class=${`np-side ${tone}`}>${title}<span>${compared}</span></h2>
+    ${rows.map((r) => html`<div class="np-row"><${Who} p=${r.p} name=${nameOf(r.p)} size=${wide ? 36 : 30} /><span class="np-from">${luck ? r.note : `${write(r.was)} → ${write(r.now)}`}</span><span class=${`np-v ${tone}`}>${change(r.change)}</span></div>`)}
     ${!rows.length && html`<p class="empty">Nobody right now.</p>`}</section>`;
   return html`<${TrendsKey} luck=${luck} goalie=${goalie} />
     <div class="np-trends">${side(up, luck ? 'hot' : 'hi', list.filter((r) => r.change > 0).slice(0, count))}${side(down, luck ? 'cold' : 'lo', list.filter((r) => r.change < 0).reverse().slice(0, count))}</div>`;
 }
 
 // Anyone by part of his name, those whose first or last name starts with it first.
-function Found({ people, nameOf, text }) {
+function Found({ people, nameOf, text, wide }) {
   const starts = (p) => p.plain.startsWith(text) || p.plain.includes(` ${text}`);
   const found = people.filter((p) => p.plain.includes(text)).sort((a, b) => starts(b) - starts(a) || b.of('season', 'gp') - a.of('season', 'gp')).slice(0, 20);
   if (!found.length) return html`<p class="empty">No player by that name this season.</p>`;
-  return html`<div class="np-found">${found.map((p) => html`<div class="np-row"><${Who} p=${p} name=${nameOf(p)} /><span class="np-from">${p.goalie
+  return html`<div class=${`np-found ${wide ? 'float' : ''}`}>${found.map((p) => html`<div class="np-row"><${Who} p=${p} name=${nameOf(p)} size=${wide ? 36 : 30} /><span class="np-from">${p.goalie
     ? ['wins', 'losses', 'ot_losses'].map((k) => p.of('season', k)).join('-') : `${p.of('season', 'gp')} GP, ${p.of('season', 'points')} PTS`}</span></div>`)}</div>`;
 }
 
@@ -185,17 +206,17 @@ function Found({ people, nameOf, text }) {
 const KEPT = 'fh.nhlplayers';
 const FRESH = { view: 'leaders', pos: 'S', span: 'season', group: 'Main', sort: null, trend: 0 };
 const kept = () => { try { return { ...FRESH, ...JSON.parse(store.get(KEPT)) }; } catch (_) { return FRESH; } };
-const groupOf = (look, roomy) => { const groups = groupsFor(look.pos === 'G', roomy); return groups.find(([name]) => name === look.group) || groups[0]; };
+const groupOf = (look, room) => { const groups = groupsFor(look.pos === 'G', room); return groups.find(([name]) => name === look.group) || groups[0]; };
 const positions = (wide) => POSITIONS.map(([id, short, name]) => [id, wide ? name : short, wide ? undefined : name]);
 const spansOf = (look) => look.view !== 'trends';
 
 // The tab before its data, or before the app knows its league (App).
 export function NhlPlayersHold({ wide }) {
-  const roomy = useWide(ROOMY_PX) && wide, look = kept(), goalie = look.pos === 'G';
-  return html`<${NhlPlayersShape} look=${look} views=${VIEWS} positions=${positions(wide)} spans=${SPANS} groups=${groupsFor(goalie, roomy).map(([name]) => [name, name])}
-    group=${groupOf(look, roomy)[0]} columns=${groupOf(look, roomy)[1].map(headOf)} cards=${(goalie ? GOALIE_LEADERS : SKATER_LEADERS).map(([, label]) => label)}
-    trends=${(goalie ? GOALIE_TRENDS : SKATER_TRENDS).map(([name], i) => [i, name])} heads=${(goalie ? GOALIE_TRENDS : SKATER_TRENDS)[look.trend].slice(1, 4)} count=${wide ? 8 : 5} wide=${wide} roomy=${roomy}
-    note=${look.view === 'trends' ? html`<${TrendsKey} luck=${look.trend === 2} goalie=${goalie} />` : html`<${StatsKey} group=${groupOf(look, roomy)} count=${html`<${Sh} w=${18} />`} pos=${look.pos} />`} />`;
+  const room = useRoom(wide), look = kept(), goalie = look.pos === 'G', group = groupOf(look, room);
+  return html`<${NhlPlayersShape} look=${look} views=${VIEWS} positions=${positions(wide)} spans=${SPANS} groups=${groupsFor(goalie, room).map(([name]) => [name, name])}
+    group=${group[0]} columns=${group[1].map(headOf)} bands=${bandsOf(group, look.span)} times=${group[1].map((k) => TIMES.has(k))} box=${boxWidth(group[1].length)} cards=${(goalie ? GOALIE_LEADERS : SKATER_LEADERS).map(([, label]) => label)}
+    trends=${(goalie ? GOALIE_TRENDS : SKATER_TRENDS).map(([name], i) => [i, name])} heads=${(goalie ? GOALIE_TRENDS : SKATER_TRENDS)[look.trend].slice(1, 4)} count=${5} wide=${wide} roomy=${room > 0}
+    note=${look.view === 'trends' ? html`<${TrendsKey} luck=${look.trend === 2} goalie=${goalie} />` : html`<${StatsKey} group=${group} count=${html`<${Sh} w=${18} />`} pos=${look.pos} />`} />`;
 }
 
 export function NhlPlayers({ league, version, wide }) {
@@ -205,7 +226,7 @@ export function NhlPlayers({ league, version, wide }) {
   const [text, setText] = useState('');
   const [filter, setFilter] = useState({ open: false, team: '', whose: 'all' });
   const [rows, setRows] = useState(ROWS);
-  const roomy = useWide(ROOMY_PX) && wide;
+  const room = useRoom(wide), roomy = room > 0;
   const top = useRef(null);
   if (error && !data) return html`<${Problem} onRetry=${retry}>${error.message}</${Problem}>`;
   if (!data) return html`<${NhlPlayersHold} wide=${wide} />`;
@@ -217,7 +238,7 @@ export function NhlPlayers({ league, version, wide }) {
     if (!('sort' in next) || 'view' in next) { setRows(ROWS); toTop(); }
   };
   const pick = (next) => { setFilter({ ...filter, ...next }); setRows(ROWS); toTop(); };
-  const goalie = look.pos === 'G', groups = groupsFor(goalie, roomy), group = groupOf(look, roomy), whose = data.owners ? filter.whose : 'all';
+  const goalie = look.pos === 'G', groups = groupsFor(goalie, room), group = groupOf(look, room), whose = data.owners ? filter.whose : 'all';
   const people = (goalie ? everyone.goalies : everyone.skaters).filter((p) => (look.pos === 'S' || p.group === look.pos) && (!filter.team || p.team === filter.team)
     && (whose === 'all' || (whose === 'free' ? p.free : p.mine)));
   const nameOf = (p) => (wide ? p.name : everyone.short[p.id]);
@@ -242,15 +263,15 @@ export function NhlPlayers({ league, version, wide }) {
       <select aria-label="Team" value=${filter.team} onChange=${(e) => pick({ team: e.currentTarget.value })}><option value="">All teams</option>${Object.keys(TEAMS).map((t) => html`<option value=${t}>${t}</option>`)}</select>
       ${data.owners && html`<${Switch} label="Whose" options=${[['all', 'Everyone'], ['free', 'Free agents'], ['mine', 'Yours']]} value=${whose} onPick=${(to) => pick({ whose: to })} />`}
       ${filters > 0 && html`<button type="button" class="link-btn you" onClick=${() => pick({ team: '', whose: 'all' })}>Clear</button>`}</div>`}
-    ${typed ? html`<${Found} people=${everyone.all} nameOf=${nameOf} text=${typed} />` : html`
+    ${typed ? html`<${Found} people=${everyone.all} nameOf=${nameOf} text=${typed} wide=${wide} />` : html`
       <div class="bar np-bar"><${Switch} label="Position" options=${positions(wide)} value=${look.pos} onPick=${(pos) => change({ pos, ...((pos === 'G') === goalie ? {} : { trend: 0, sort: null, view: look.view }) })} />
         ${spansOf(look) ? spans : html`<${Switch} label="Trend" options=${trends.map(([name], i) => [i, name])} value=${look.trend} onPick=${(trend) => change({ trend })} />`}
-        ${roomy && look.view === 'stats' && groupSwitch}</div>
+        ${roomy && groups.length > 1 && look.view === 'stats' && groupSwitch}</div>
       ${!roomy && look.view === 'stats' && html`<div class="np-groups">${groupSwitch}</div>`}
       ${!people.length ? html`<p class="empty">${everyone.all.length ? 'No players match these filters.' : 'No games yet this season.'}</p>`
-        : look.view === 'leaders' ? html`<${Leaders} people=${people} nameOf=${nameOf} goalie=${goalie} span=${look.span} count=${wide ? 8 : 5} open=${openStat} />`
+        : look.view === 'leaders' ? html`<${Leaders} people=${people} nameOf=${nameOf} goalie=${goalie} span=${look.span} count=${5} size=${wide ? 36 : 26} open=${openStat} />`
           : look.view === 'stats' ? html`<${Stats} people=${people} nameOf=${nameOf} group=${group} span=${look.span} sort=${look.sort} setSort=${(sort) => change({ sort })}
-              rows=${rows} more=${() => setRows(rows + ROWS)} pos=${look.pos} />`
-            : html`<${Trends} people=${people} nameOf=${nameOf} trend=${trends[look.trend] || trends[0]} goalie=${goalie} count=${wide ? 14 : 8} />`}`}
+              rows=${rows} more=${() => setRows(rows + ROWS)} pos=${look.pos} wide=${wide} />`
+            : html`<${Trends} people=${people} nameOf=${nameOf} trend=${trends[look.trend] || trends[0]} goalie=${goalie} count=${wide ? 14 : 8} wide=${wide} />`}`}
   </div>`;
 }

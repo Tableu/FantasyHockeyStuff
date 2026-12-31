@@ -245,22 +245,24 @@ export function TeamsShape({ view, views, league, beside }) {
 
 export const SEARCH_ICON = html`<svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM15.5 15.5 21 21"></path></svg>`;
 // Everything but the names and numbers is nhlplayers.js's own: `look` is what the tab was left on.
-export function NhlPlayersShape({ look, views, positions, spans, groups, group, columns, cards, trends, heads, count, wide, roomy, note }) {
-  const who = (i, size) => html`<span class="np-who"><${ShPhoto} size=${size} /><span class="np-id"><span class="np-name"><${Sh} w=${nameW(i)} /></span><span class="np-sub"><${Sh} w=${44} /></span></span></span>`;
+export function NhlPlayersShape({ look, views, positions, spans, groups, group, columns, cards, trends, heads, count, wide, roomy, note, bands, times: isTime = [], box }) {
+  const who = (i, size) => html`<span class=${`np-who ${size >= 36 ? 'big' : ''}`}><${ShPhoto} size=${size} /><span class="np-id"><span class="np-name"><${Sh} w=${nameW(i)} /></span><span class="np-sub"><${Sh} w=${44} /></span></span></span>`;
+  const px = wide ? 36 : 30;
   const groupSwitch = html`<${Switch} label="Stats" options=${groups} value=${group} onPick=${still} />`;
-  const side = (title, tone) => html`<section><h2 class=${`np-side ${tone}`}>${title}<span>${heads[0]}</span></h2><div class="late">${times(wide ? 14 : 8, (i) => html`<div class="np-row">${who(i, 30)}<span class="np-from"><${Sh} w=${84} /></span><span class="np-v"><${Sh} w=${34} /></span></div>`)}</div></section>`;
+  const side = (title, tone) => html`<section class=${wide ? 'float' : ''}><h2 class=${`np-side ${tone}`}>${title}<span>${heads[0]}</span></h2><div class="late">${times(wide ? 14 : 8, (i) => html`<div class="np-row">${who(i, px)}<span class="np-from"><${Sh} w=${84} /></span><span class="np-v"><${Sh} w=${34} /></span></div>`)}</div></section>`;
   const luck = look.trend === 2;
   return html`<${Hold}><div class="np">
     <div class="np-top"><div class="np-search"><label>${SEARCH_ICON}<input type="search" placeholder="Find a player" /></label><button type="button" class="fbtn">Filter</button></div>
       <${PageTabs} label="Players views" tabs=${views} value=${look.view} onPick=${still} /></div>
     <div class="bar np-bar"><${Switch} label="Position" options=${positions} value=${look.pos} onPick=${still} />
       ${look.view === 'trends' ? html`<${Switch} label="Trend" options=${trends} value=${look.trend} onPick=${still} />` : html`<${Switch} label="Games counted" options=${spans} value=${look.span} onPick=${still} />`}
-      ${roomy && look.view === 'stats' && groupSwitch}</div>
+      ${roomy && groups.length > 1 && look.view === 'stats' && groupSwitch}</div>
     ${!roomy && look.view === 'stats' && html`<div class="np-groups">${groupSwitch}</div>`}
     ${look.view === 'leaders' ? html`<div class="np-cards">${cards.map((label) => html`<section class="np-card"><h2><button type="button">${label}<span>›</span></button></h2>
-        <div class="late">${times(count, (i) => html`<div class="np-row">${who(i, 26)}<span class="np-v"><${Sh} w=${20} /></span></div>`)}</div></section>`)}</div>`
-      : look.view === 'stats' ? html`${note}<table class=${`tt np-table ${columns.length === 6 ? 'np-six' : ''}`}><thead><tr><th scope="col" class="tm">Player</th>${columns.map((label) => html`<${SortHead} id=${label} label=${label} cls="n" sort=${null} onSort=${still} />`)}</tr></thead>
-        <tbody class="late">${times(20, (i) => html`<tr><th scope="row">${who(i, 30)}</th>${columns.map(() => html`<td class="n"><${Sh} w=${22} /></td>`)}</tr>`)}</tbody></table>`
+        <div class="late">${times(count, (i) => html`<div class="np-row">${who(i, wide ? 36 : 26)}<span class="np-v"><${Sh} w=${20} /></span></div>`)}</div></section>`)}</div>`
+      : look.view === 'stats' ? html`${note}<section class=${wide ? 'float np-float' : ''} style=${wide ? box : ''}><table class=${`tt np-table ${columns.length === 6 && !wide ? 'np-six' : ''} ${bands ? 'np-full' : ''}`}>${bands && html`<colgroup><col class="np-who-col" />${columns.map((_, i) => html`<col class=${isTime[i] ? 'np-time-col' : ''} />`)}</colgroup>`}
+        <thead>${bands && html`<tr class="np-bands"><th></th>${bands.map(([label, n]) => html`<th scope="colgroup" colspan=${n} class="np-start">${label}</th>`)}</tr>`}<tr><th scope="col" class="tm">Player</th>${columns.map((label) => html`<${SortHead} id=${label} label=${label} cls="n" sort=${null} onSort=${still} />`)}</tr></thead>
+        <tbody class="late">${times(20, (i) => html`<tr><th scope="row">${who(i, px)}</th>${columns.map(() => html`<td class="n"><${Sh} w=${22} /></td>`)}</tr>`)}</tbody></table></section>`
         : html`${note}<div class="np-trends">${side(heads[1], luck ? 'hot' : 'hi')}${side(heads[2], luck ? 'cold' : 'lo')}</div>`}
   </div></${Hold}>`;
 }

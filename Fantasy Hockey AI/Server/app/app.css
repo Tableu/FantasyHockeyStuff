@@ -1288,8 +1288,25 @@ table.np-table td.np-by:not(.hi):not(.lo):not(.hot):not(.cold) { color: var(--te
 .np-side.cold, .np-v.cold { color: var(--cold); }
 .app.wide .np-search label { max-width: 420px; }
 .app.wide .np-bar { justify-content: flex-start; gap: 16px; }
-.app.wide .np-cards { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
-.app.wide .np-trends { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.app.wide table.np-table thead .tm { width: 210px; }
-.app.wide table.np-table td { font-size: 12.5px; }
+.app.wide .np-cards { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; padding: 2px 12px 24px; }
+.app.wide .np-card { border-color: var(--chip-rule); border-radius: 10px; box-shadow: 0 6px 20px var(--float-shadow); }
+.app.wide .np-card .np-row { height: 44px; }
+.app.wide .np-card .np-name { font-size: 14.5px; }
+.app.wide .np-trends { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; padding: 0 12px 24px; }
+.app.wide .np-trends .np-row:last-child, .np-found.float .np-row:last-child { border-bottom: 0; }
+.np-found.float { max-width: 720px; margin: 12px 12px 24px; }
+.np-float { margin: 0 12px 12px; }
+.app.wide table.np-table thead .tm { width: 250px; }
+.app.wide table.np-table td { font-size: 13px; }
+.app.wide table.np-table tbody tr:last-child > * { border-bottom: 0; }
+/* Every stat in one table: the groups' names over their columns, a line where each starts. */
+table.np-full .np-who-col { width: 236px; }
+table.np-full .np-time-col { width: 58px; }
+table.np-full .np-start { border-left: 1px solid var(--rule); }
+table.np-full .np-bands th { height: 26px; padding: 4px 0 0 10px; color: var(--text); font-size: 12.5px; font-weight: 700; text-align: left; overflow: visible; }
+table.np-full thead tr:not(.np-bands) th { top: 127px; height: 26px; }
+table.np-full button.sort { height: 26px; font-size: 11px; }
+.app.wide table.np-full td { padding-right: 6px; font-size: 12.5px; }
+.app.wide table.np-full th.n { padding: 0 6px 0 0; }
+.app.wide table.np-full tr > :last-child { padding-right: 12px; }
 @media (hover: hover) { .np-card h2 button:hover, .np-row:hover { background: var(--ground-sel); } table.np-table tbody tr:hover > * { background: var(--ground-sel); } }
