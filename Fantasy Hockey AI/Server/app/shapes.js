@@ -30,7 +30,18 @@ const seasonRows = (n, columns) => times(n, (i) => html`<tr>
   <th scope="row" class="stick"><div class="pcell"><${ShPhoto} /><span class="pn"><${Sh} w=${nameW(i)} /></span></div></th>
   ${FP_HEADS.map(([, , cls], k) => html`<td class=${cls}><${Sh} w=${[45, 30, 24][k]} /></td>`)}${times(columns, () => html`<td><${Sh} w=${16} /></td>`)}</tr>`);
 
-export function RosterShape() {
+// The PC's player table (playertable.js): its headings, `n` rows of shapes.
+const FloatShape = ({ label, labels, n }) => html`<section class="float"><table class="pt"><thead><tr><th scope="col" class="pt-name">${label}</th>
+    ${FP_HEADS.map(([key, name, , proj]) => html`<${SortHead} id=${key} label=${name} cls=${`pt-f ${key === 'fp_per_game' ? 'strong' : ''}`} proj=${proj} sort=${null} onSort=${still} />`)}
+    <th scope="col" class="pt-today">Today <span class="proj word">proj</span></th>${labels.map((name) => html`<${SortHead} id=${name} label=${name} cls=${name === 'TOI' ? 'pt-toi' : ''} sort=${null} onSort=${still} />`)}</tr></thead>
+  <tbody class="late">${times(n, (i) => html`<tr><th scope="row" class="pt-name"><span class="np-who big"><${ShPhoto} size=${44} /><span class="np-id"><span class="np-name"><${Sh} w=${nameW(i) + 24} /></span><span class="np-sub"><${Sh} w=${44} /></span></span></span></th>
+    ${FP_HEADS.map(() => html`<td><${Sh} w=${32} /></td>`)}<td class="pt-today"><${Sh} w="100%" h=${40} /></td>${labels.map(() => html`<td><${Sh} w=${18} /></td>`)}</tr>`)}</tbody></table></section>`;
+
+export function RosterShape({ wide }) {
+  if (wide) {
+    return html`<${Hold}><div class="pt-page"><div><${Toggle} on=${store.get('fh.roster.perGame') === '1'} onFlip=${still}>Per game</${Toggle}></div>
+      <${FloatShape} label="Skaters" labels=${[...SKATER_HEADS, 'TOI']} n=${17} /><${FloatShape} label="Goalies" labels=${GOALIE_HEADS} n=${3} /></div></${Hold}>`;
+  }
   const group = (name, labels, n) => html`<tbody><tr class="sub"><th scope="colgroup" class="stick">${name}</th>${seasonHeads(labels)}
     ${times(SKATER_HEADS.length - labels.length, () => html`<th></th>`)}</tr></tbody><tbody class="late">${seasonRows(n, SKATER_HEADS.length)}</tbody>`;
   return html`<${Hold}>
@@ -40,6 +51,12 @@ export function RosterShape() {
 }
 
 export function PlayersShape({ wide }) {
+  if (wide) {
+    const goalie = store.get('fh.players.kind') === 'G';
+    return html`<${Hold} cls="fill"><div class="split"><div class="split-main"><div class="pt-page"><div class="fa-row"><button type="button" class="fbtn">Filter</button>
+      <${Switch} label="Kind" options=${[['S', 'Skaters'], ['G', 'Goalies']]} value=${goalie ? 'G' : 'S'} onPick=${still} /><${Toggle} on=${store.get('fh.players.perGame') === '1'} onFlip=${still}>Per game</${Toggle}></div>
+      <${FloatShape} label=${goalie ? 'Goalies' : 'Skaters'} labels=${goalie ? GOALIE_HEADS : [...SKATER_HEADS, 'TOI']} n=${20} /></div></div></div></${Hold}>`;
+  }
   const labels = [...SKATER_HEADS, ...GOALIE_HEADS.slice(1)];
   const table = html`<div class="fa-bar">
       <div class="fa-row"><button type="button" class="fbtn"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5h18l-7 8.5V19l-4 2v-7.5z"></path></svg>Filter</button>
@@ -48,7 +65,7 @@ export function PlayersShape({ wide }) {
       <span class="fa-note"><${Sh} w=${170} /></span></div>
     <div class="table-scroll"><table class="roster fa"><tbody><tr class="sub"><th scope="col" class="stick">Player</th>${seasonHeads(labels)}</tr></tbody>
       <tbody class="late">${seasonRows(28, labels.length)}</tbody></table></div>`;
-  return html`<${Hold} cls=${wide ? 'fill' : 'col'}>${wide ? html`<div class="split"><div class="split-main">${table}</div></div>` : table}</${Hold}>`;
+  return html`<${Hold} cls="col">${table}</${Hold}>`;
 }
 
 // Plain rows: a name and a number, for a list in a panel.
@@ -257,5 +274,5 @@ export function TabShape({ tab, wide }) {
   if (tab === 'agents') return html`<${PlayersShape} wide=${wide} />`;
   if (tab === 'plan') return html`<${PlanShape} wide=${wide} />`;
   if (tab === 'matchup') return html`<${MatchupShape} view=${store.get('fh.matchup.view') || 'players'} />`;
-  return html`<${RosterShape} />`;
+  return html`<${RosterShape} wide=${wide} />`;
 }

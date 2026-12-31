@@ -1,7 +1,7 @@
 // The PC layout (plan: the Fantasy Hockey PC design canvas): a window at least WIDE_PX wide gets
 // the sidebar, wide tables and side panels instead of sheets; narrower ones keep the phone layout.
 import { html, useState, useEffect, useRef } from './vendor/htm-preact-3.1.1.mjs';
-import { recall, passing } from './api.js';
+import { api, recall, passing } from './api.js';
 
 export const WIDE_PX = 1024;
 
@@ -46,6 +46,32 @@ export function useAnswer(ask, deps) {
     return () => { gone = true; };
   }, [...deps, tries]);
   return [got.data, got.error, () => setTries((n) => n + 1)];
+}
+
+// GET /tonight's answer {date, players: {id: {game, line}}} -- the players you and your opponent hold --
+// for `ids`, null while there is none: read again while any of them has a game to finish. No ids, no calls.
+const TONIGHT_EVERY_MS = 30000;
+export const gameOver = (game) => ['OVER', 'OFF', 'FINAL'].includes(game.state);
+export function useTonight(league, ids) {
+  const [got, setGot] = useState(null);
+  const key = ids.join();
+  useEffect(() => {
+    setGot(null);
+    if (!key) return undefined;
+    let gone = false, timer = null;
+    const read = async () => {
+      let again = true;
+      try {
+        const answer = await api.tonight(league);
+        if (!gone) setGot(answer);
+        again = ids.some((id) => { const his = answer.players[id]; return his && his.game && !gameOver(his.game); });
+      } catch (_) { /* the projections stay; asked again */ }
+      if (!gone && again) timer = setTimeout(read, TONIGHT_EVERY_MS);
+    };
+    read();
+    return () => { gone = true; clearTimeout(timer); };
+  }, [league, key]);
+  return got;
 }
 
 // Esc runs `onEscape` while `active` (a panel, menu or page that is open): the one opened last only,

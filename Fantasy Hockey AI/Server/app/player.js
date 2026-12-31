@@ -6,7 +6,7 @@
 // Projections (ROS, coming nights) are slanted, muted and say so; xFP/g is of games played, so upright.
 import { html, useState, useEffect } from './vendor/htm-preact-3.1.1.mjs';
 import { api } from './api.js';
-import { useAnswer, useEscape } from './layout.js';
+import { useAnswer, useEscape, useTonight, gameOver } from './layout.js';
 import { store, TEAMS, TeamLink, Photo, posLabel, Switch, Toggle, PageTabs, PageHead, SpanHead, Strip, StatGrid, StatBox, WeekStrip, monthDay, Problem } from './ui.js';
 import { PageShape, headShape } from './shapes.js';
 import { knownPlayer } from './known.js';
@@ -335,7 +335,6 @@ function Career({ data }) {
 // ---------- the page ----------
 
 const TABS = [['overview', 'Overview'], ['advanced', 'Advanced'], ['log', 'Game log'], ['career', 'Career']];
-const TONIGHT_EVERY_MS = 30000;
 
 function ageOn(born, today) {
   const [y, m, d] = today.split('-').map(Number), [by, bm, bd] = born.split('-').map(Number);
@@ -375,32 +374,13 @@ function Head({ league, data, known, failed, onBack, wide, from }) {
 
 // His live line tonight, {date, line, done}: only for a player you or your opponent hold (all that
 // GET /tonight has), and only until his box score loads. Re-read while his game is on.
-function useTonight(data, league) {
-  const [live, setLive] = useState(null);
+function useLiveLine(data, league) {
   const owner = data && data.fantasy && data.fantasy.owner;
   const held = !!owner && (owner.mine || owner.opponent);
-  const today = data && data.today;
-  const on = held && data.weeks[0].games.some((g) => g.date === today && !g.played);
-  const id = data && data.player.player_id;
-  useEffect(() => {
-    setLive(null);
-    if (!on) return undefined;
-    let gone = false, timer = null;
-    const read = async () => {
-      let again = true;
-      try {
-        const got = await api.tonight(league);
-        const his = got.players[id];
-        const done = !!(his && his.game && ['OVER', 'OFF', 'FINAL'].includes(his.game.state));
-        if (!gone) setLive(his && his.line ? { date: got.date, line: his.line, done } : null);
-        again = !!(his && his.game) && !done;
-      } catch (_) { /* his projection stays; asked again */ }
-      if (!gone && again) timer = setTimeout(read, TONIGHT_EVERY_MS);
-    };
-    read();
-    return () => { gone = true; clearTimeout(timer); };
-  }, [on, league, id]);
-  return live;
+  const on = held && data.weeks[0].games.some((g) => g.date === data.today && !g.played);
+  const got = useTonight(league, on ? [data.player.player_id] : []);
+  const his = got && data && got.players[data.player.player_id];
+  return his && his.line ? { date: got.date, line: his.line, done: !!his.game && gameOver(his.game) } : null;
 }
 
 // `from`: the screen under it, for the back button; `nav`: the app's bottom tabs on a phone.
@@ -413,7 +393,7 @@ export function PlayerPage({ league, id, version, wide, from, onBack, nav, cover
   const [tab, setTab] = useState('overview');
   const [span, setSpan] = useState('season');
   useEffect(() => { if (data || known) onName((data ? data.player : known).name); }, [data]);
-  const live = useTonight(data, league);
+  const live = useLiveLine(data, league);
   const tabs = wide ? [['advanced', 'Advanced stats'], ...TABS.slice(2)] : TABS;
   const shown = tabs.some(([t]) => t === tab) ? tab : tabs[0][0];
   const bar = html`<${PageTabs} label="Player sections" tabs=${tabs} value=${shown} onPick=${setTab} />`;

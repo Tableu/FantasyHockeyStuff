@@ -68,6 +68,7 @@
   --shape: #1E2A3E;           /* a grey shape while loading */
   --scrim: rgba(4, 7, 13, .6);     /* over the screen behind a sheet */
   --shadow: rgba(0, 0, 0, .5);
+  --float-shadow: rgba(0, 0, 0, .35);
   --sans: 'IBM Plex Sans Condensed', system-ui, sans-serif;
   --mono: 'IBM Plex Mono', ui-monospace, monospace;
   color-scheme: dark;
@@ -145,6 +146,7 @@
   --shape: #DFE5EE;
   --scrim: rgba(20, 30, 48, .45);
   --shadow: rgba(20, 30, 48, .22);
+  --float-shadow: rgba(20, 30, 48, .1);
   color-scheme: light;
 }
 
@@ -591,10 +593,43 @@ table.list.box thead th.n { overflow: visible; }
 
 /* Roster: tonight's columns, then the season's, split by a line. */
 table.roster .sep { border-left: 1px solid var(--rule-strong); }
-/* On a PC the table spans the screen: the stat columns share the width instead of stopping at 46 px. */
-.app.wide table.roster { width: 100%; }
-.app.wide table.roster .f { max-width: none; }
-.app.wide table.roster .stick { width: 220px; min-width: 220px; max-width: 220px; }
+
+/* The PC's floating tables (playertable.js, plan pc-layout.md): a box with a border on the page. `clip`,
+   not `hidden`, rounds the corners and leaves the header free to stick to the screen's top. */
+.float { border: 1px solid var(--chip-rule); border-radius: 10px; background: var(--ground-2); box-shadow: 0 6px 20px var(--float-shadow); overflow: clip; }
+/* The page they stand on: as wide as the window up to a cap, centred; never narrower than the numbers
+   need (the screen then scrolls sideways, the names staying in sight). */
+.pt-page { box-sizing: border-box; min-width: 1100px; max-width: 1356px; margin: 0 auto; padding: 12px 12px 24px; display: flex; flex-direction: column; gap: 16px; }
+.pt-page .fa-row { gap: 10px; }
+.pt-page .fa-note { flex: none; font-size: 12.5px; }
+table.pt { width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 0; }
+table.pt th, table.pt td { box-sizing: border-box; padding: 0 10px 0 0; border-bottom: 1px solid var(--rule); background: var(--ground-2); text-align: right; white-space: nowrap; }
+table.pt td { height: 52px; font-family: var(--mono); font-size: 13.5px; color: var(--text-2); }
+table.pt td.main, table.pt td.strong { color: var(--text); }
+table.pt td.strong { font-weight: 600; }
+table.pt td.zero { color: var(--text-3); }
+table.pt tr > :last-child { padding-right: 14px; }
+table.pt tbody tr:last-child > * { border-bottom: 0; }
+table.pt thead th { position: sticky; top: 0; z-index: 2; height: 30px; background: var(--ground-3); color: var(--text-3); font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; }
+table.pt thead th.strong { color: var(--text); }
+table.pt thead .pt-f { width: 5.4%; }
+table.pt thead .pt-toi { width: 5.6%; }
+table.pt thead th.pt-today { width: 16%; padding-left: 26px; text-align: left; color: var(--you); }
+table.pt .pt-name { width: 23%; position: sticky; left: 0; z-index: 1; padding: 0 8px 0 14px; text-align: left; font-weight: 500; }
+table.pt thead .pt-name { z-index: 3; }
+table.pt td.pt-today { padding: 0 0 0 14px; text-align: left; }
+table.pt button.sort { height: 30px; padding: 0; border: 0; background: none; color: inherit; font: inherit; letter-spacing: inherit; text-transform: inherit; white-space: nowrap; cursor: pointer; }
+table.pt button.sort.on { color: var(--you); }
+.pt-game { display: flex; align-items: center; justify-content: space-between; gap: 8px; height: 40px; padding: 0 12px; border-radius: 5px; background: var(--chip-bg); }
+.pt-vs { min-width: 0; display: flex; flex-direction: column; line-height: 1.25; font-family: var(--sans); font-size: 11.5px; color: var(--text-2); }
+.pt-vs b { font-size: 13.5px; font-weight: 600; color: var(--text); }
+.pt-vs span { overflow: hidden; text-overflow: ellipsis; }
+.pt-game .points { flex: none; align-items: flex-end; font-size: 14px; line-height: 1.25; }
+.pt-game .points .you { font-weight: 600; }
+.pt-out { font-family: var(--sans); font-size: 12px; font-weight: 600; color: var(--bad); }
+.pt-idle { padding-left: 12px; font-family: var(--sans); font-size: 12.5px; color: var(--text-3); }
+table.pt td.pt-empty { padding: 24px 16px; text-align: left; font-family: var(--sans); font-size: 13px; color: var(--text-3); }
+@media (hover: hover) { table.pt tbody tr:hover > * { background: var(--ground-3); } }
 
 /* Planner: the calendar beside the picker, each scrolling on its own. */
 .split { display: flex; height: 100%; }
@@ -685,7 +720,6 @@ table.roster.fa .stick { width: 186px; min-width: 186px; max-width: 186px; }
 table.roster.fa .gk { border-left: 1px solid var(--rule-strong); }
 table.roster.fa td.fa-empty { height: auto; padding: 0; white-space: normal; }
 table.roster.fa td.fa-empty div { position: sticky; left: 0; max-width: min(100vw, 480px); padding: 24px 16px; color: var(--text-3); font-size: 13px; }
-.app.wide table.roster.fa .stick { width: 240px; min-width: 240px; max-width: 240px; }
 .link-btn { height: 32px; padding: 0 4px; background: none; border: 0; font-size: 12px; font-weight: 600; cursor: pointer; }
 .link-btn.off { color: var(--faint); }
 .icon-btn { width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; background: none; border: 0; cursor: pointer; }
@@ -1211,6 +1245,9 @@ table.tt-stats thead .n { letter-spacing: 0; text-transform: none; }
 .np-groups .seg { width: max-content; }
 .np-groups .seg button { height: 30px; padding: 0 9px; white-space: nowrap; }
 .np-who { display: flex; align-items: center; gap: 7px; min-width: 0; }
+.np-who.big { gap: 11px; }
+.np-who.big .np-name { font-size: 15.5px; font-weight: 600; }
+.np-who.big .np-sub { font-size: 12px; gap: 4px; }
 .np-id { display: flex; flex-direction: column; align-items: flex-start; min-width: 0; line-height: 1.25; }
 .np-name { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13.5px; font-weight: 500; }
 .np-sub { display: flex; align-items: center; gap: 3px; white-space: nowrap; font-size: 11px; font-weight: 400; color: var(--text-3); }

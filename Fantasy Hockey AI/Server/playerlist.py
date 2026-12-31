@@ -45,6 +45,12 @@ def goalie_counts(games) -> list:
             round(float(games["goals_against"].sum()) * 3600 / seconds, 2) if seconds else None, int(games["saves"].sum())]
 
 
+def ice_time(files, today: dt.date) -> dict:
+    """{player id: his ice time a game this season, seconds}: the skaters, as the Players tab counts it."""
+    table = files.read(paths.FEATURES_DIR / f"advanced_skaters_{season_name(season_start(today))}.parquet")
+    return {} if table is None else {int(i): round(toi / gp) for i, toi, gp in zip(table["player_id"], table["toi"], table["gp"]) if gp}
+
+
 class Everyone:
     def __init__(self, files):
         self.files = files

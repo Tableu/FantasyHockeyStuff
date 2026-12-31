@@ -643,13 +643,14 @@ class Games:
         """How many NHL games are on `date` (score/{date}): the Players filter's nights."""
         return len(self.feed(f"{API}/score/{date.isoformat()}").get().get("games", []))
 
-    def _players_on(self, data, held, owners) -> dict:
-        """{player_id: {game, line}} for `held` ({player_id, nhl_id, team}) in a score feed's games:
-        his team's game (or None) and, once it has started, his box-score line. Only the started
-        games with one of them in it are fetched."""
-        games, held_teams = {}, {h["team"] for h in held}
-        wanted = {h["nhl_id"] for h in held if h["nhl_id"] is not None}
-        lines = {}
+    def slate(self, date: dt.date) -> dict:
+        """{team: its game on `date`}, as day()'s: no box score is read."""
+        return self._games_by_team(self.feed(f"{API}/score/{date.isoformat()}").get())
+
+    @staticmethod
+    def _games_by_team(data) -> dict:
+        """{team: its game in a score feed, from its own side}."""
+        games = {}
         for g in data.get("games", []):
             away, home = g["awayTeam"], g["homeTeam"]
             period = g.get("periodDescriptor") or {}
@@ -661,6 +662,17 @@ class Games:
                                      "score": away.get("score"), "vs_score": home.get("score")}
             games[home["abbrev"]] = {**base, "home": True, "vs": away["abbrev"],
                                      "score": home.get("score"), "vs_score": away.get("score")}
+        return games
+
+    def _players_on(self, data, held, owners) -> dict:
+        """{player_id: {game, line}} for `held` ({player_id, nhl_id, team}) in a score feed's games:
+        his team's game (or None) and, once it has started, his box-score line. Only the started
+        games with one of them in it are fetched."""
+        games, held_teams = self._games_by_team(data), {h["team"] for h in held}
+        wanted = {h["nhl_id"] for h in held if h["nhl_id"] is not None}
+        lines = {}
+        for g in data.get("games", []):
+            away, home = g["awayTeam"], g["homeTeam"]
             if g["gameState"] in LIVE_STATES | FINAL_STATES and {away["abbrev"], home["abbrev"]} & held_teams:
                 box = self.game_feed(g["id"], "boxscore")
                 special = self._special_points(g.get("goals", []))

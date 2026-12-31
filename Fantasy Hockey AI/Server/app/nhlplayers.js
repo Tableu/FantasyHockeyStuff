@@ -7,7 +7,7 @@
 import { html, useState, useMemo, useRef } from './vendor/htm-preact-3.1.1.mjs';
 import { api } from './api.js';
 import { useAnswer, useWide } from './layout.js';
-import { store, TEAMS, Photo, posLabel, InjuryTag, PlayerLink, Owner, Switch, PageTabs, SortHead, displayNames, Sh, Problem } from './ui.js';
+import { store, TEAMS, Owner, Switch, PageTabs, SortHead, displayNames, Sh, Problem, PlayerBlock } from './ui.js';
 import { ADVANCED, f0, f1, f2, mmss, percentSave, missing } from './player.js';
 import { NhlPlayersShape, SEARCH_ICON } from './shapes.js';
 
@@ -101,9 +101,8 @@ function toneOf(p, span, key) {
 }
 
 // Him in a list: photo, name, then his position, team, injury and whether he is free in your league.
-const Who = ({ p, name, size = 30 }) => html`<span class="np-who"><${Photo} src=${p.photo} name=${p.name} size=${size} />
-  <span class="np-id"><${PlayerLink} id=${p.id} cls=${p.mine ? 'np-name you' : 'np-name'} title=${p.holder ? `${p.name} · ${p.holder}` : p.name}>${name}</${PlayerLink}>
-    <span class="np-sub">${posLabel(p.position)}${p.team && ` · ${p.team}`}<${InjuryTag} status=${p.status} />${p.free && html`<${Owner} owner=${FREE} />`}</span></span></span>`;
+const Who = ({ p, name, size = 30 }) => html`<${PlayerBlock} id=${p.id} name=${name} title=${p.holder ? `${p.name} · ${p.holder}` : p.name} photo=${p.photo} size=${size}
+  positions=${p.position} team=${p.team} status=${p.status} yours=${p.mine}>${p.free && html`<${Owner} owner=${FREE} />`}</${PlayerBlock}>`;
 
 // ---------- the views ----------
 

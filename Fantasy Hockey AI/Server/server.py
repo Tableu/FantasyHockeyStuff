@@ -40,9 +40,11 @@ league the caller's cookie doesn't link -- with {"add": true} when it links none
     GET  /tonight              every player you and your opponent hold: his game today, his live box
                                line and fantasy points; your lineup's live total (games.py)
     GET  /roster               the app's Roster screen from the newest plan: lineup as it stands,
-                               bench, IR, each player's season in the league's scoring (roster.py).
+                               bench, IR, each player's season in the league's scoring (roster.py), with
+                               his game today and its projection (today.py).
     GET  /players              the app's Players screen from the newest plan: every free agent, his
-                               season, ROS, waivers and the nights he plays the rest of this week (players.py)
+                               season, ROS, waivers and the nights he plays the rest of this week (players.py),
+                               today's game as the Roster's
     GET  /player/{id}          one player's page: season, advanced stats with percentiles, game log and
                                career, and in a league his owner, points and projections (playercard.py);
                                id = the database's or the NHL's;
@@ -137,6 +139,7 @@ import playercard  # noqa: E402
 import playerlist  # noqa: E402
 import teamcard  # noqa: E402
 import players as players_module  # noqa: E402
+import today as today_module  # noqa: E402
 import scheduled  # noqa: E402
 import simlayer  # noqa: E402
 import sync_league_settings  # noqa: E402
@@ -721,6 +724,18 @@ def make_app(worker: Worker) -> FastAPI:
                 del out[side]["night_var"]          # an old plan without it: livewin says no
         return out
 
+    def beside_today(league):
+        """What the Roster and Free agents say of today: his game and projection (today.py), and the
+        ice time a game (playerlist.ice_time)."""
+        day = worker.today()
+        saved = planpass.saved_plans(league, day)
+        try:
+            slate = views[league.name].slate(day)
+        except requests.RequestException:
+            slate = None
+        return {"today": today_module.of(read_plan(saved[-1]) if saved else None, day.isoformat(), slate),
+                "ice_time": playerlist.ice_time(cards.files, day)}, {"date": day.isoformat(), "games": slate is not None}
+
     @app.get("/roster")
     def get_roster(league: str | None = None):
         """The Roster's Season table: the newest plan's roster as it stands (roster.py)."""
@@ -731,8 +746,9 @@ def make_app(worker: Worker) -> FastAPI:
         def photo(player_id, team):
             return live_games.headshot(nhl_ids.get(int(player_id)), team, plan_day)
 
+        beside, today = beside_today(chosen)
         return {"league": chosen.name, "file": path.name,
-                **roster.roster_view(plan, scoresets[chosen.name], slot_rows[chosen.name], photo)}
+                "today": today, **roster.roster_view(plan, scoresets[chosen.name], slot_rows[chosen.name], photo, **beside)}
 
     @app.get("/players")
     def get_players(league: str | None = None):
@@ -750,8 +766,9 @@ def make_app(worker: Worker) -> FastAPI:
                 return None
 
         workbench = (suggestions.plans_shown(plan, "this") or [{}])[0].get("workbench")
+        beside, today = beside_today(chosen)
         return {"league": chosen.name, "file": path.name,
-                **players_module.players_view(plan, scoresets[chosen.name], workbench, photo, games_on)}
+                "today": today, **players_module.players_view(plan, scoresets[chosen.name], workbench, photo, games_on, **beside)}
 
     @app.get("/player/{player_id}")
     def get_player(player_id: int, league: str | None = None):
