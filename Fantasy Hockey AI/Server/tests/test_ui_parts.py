@@ -62,3 +62,21 @@ def test_shared_names_are_imported_where_used():
         known |= set(re.findall(r"(?:function|const|let) (\w+)", code)) | {n.strip() for group in re.findall(r"(?:const|let) \{([^}=]*)\}", code) for n in group.split(",")}
         used = {n for n in shared if re.search(rf"\b{n}\(|<\$\{{{n}\}}|\$\{{{n}\b", code)}
         assert used <= known, f"{name} uses {sorted(used - known)} without importing it"
+
+
+# Names a screen writes for its own reading, with no style meant.
+NO_STYLE = {"pulled", "sum-side", "badge", "np", "career", "teams", "season", "more-shape", "busy"}
+
+
+def test_every_class_has_a_style():
+    """A style removed as unused while another screen still has it breaks that screen's layout
+    (2026-12-31: Free agents on a PC stopped scrolling when Plan's old styles went)."""
+    css = re.sub(r"/\*.*?\*/", "", (APP / "app.css").read_text(encoding="utf-8"), flags=re.S)
+    styled = set(re.findall(r"\.([a-zA-Z][\w-]*)", css)) | NO_STYLE
+    missing = set()
+    for p in SCREENS + [APP / "ui.js"]:
+        text = p.read_text(encoding="utf-8")
+        plain = re.findall(r'\b(?:class|cls)="([^"$]*)"', text)
+        chosen = [s for x in re.findall(r"\b(?:class|cls)=\$\{([^{}`]*)\}", text) for s in re.findall(r"'([\w -]+)'", re.sub(r"===?\s*'[^']*'", "", x))]
+        missing |= {f"{p.name}: {c}" for names in plain + chosen for c in names.split() if c not in styled}
+    assert not missing, sorted(missing)
