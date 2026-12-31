@@ -1246,11 +1246,13 @@ table.pl-table tr.moved span { position: sticky; left: 0; padding-left: 12px; fo
   .game-pane table.list.skaters .n { padding-left: 4px; padding-right: 4px; font-size: 11.5px; }
   .game-pane table.list.skaters thead .n { font-size: 10px; letter-spacing: 0; }
 }
-/* A game's Summary with room for it: the goals, and the stats in a box beside them. */
+/* A game's Summary with room for it: the goals and the stats side by side, a box each. */
 @container (min-width: 760px) {
   .sum-cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; padding-top: 4px; }
   .sum-cols > div:first-child:empty { display: none; }
-  .sum-cols > .sum-side:not(:empty) { margin: 14px 16px 16px 4px; padding-bottom: 8px; border: 1px solid var(--chip-rule); border-radius: 10px; background: var(--ground-2); box-shadow: 0 6px 20px var(--float-shadow); }
+  .sum-cols > div:first-child:not(:empty) { margin-left: 16px; margin-right: 8px; }
+  .game-pane .goal-card:not([class*="tint"]) { background: var(--ground); }
+  .sum-cols > div:not(:empty) { margin: 14px 16px 16px 8px; padding-bottom: 8px; border: 1px solid var(--chip-rule); border-radius: 10px; background: var(--ground-2); box-shadow: 0 6px 20px var(--float-shadow); }
 }
 
 /* A PC window too narrow for the games, a game and the goals side by side: the goals make way while a
@@ -1334,7 +1336,7 @@ table.pl-table.games tr.open { cursor: pointer; }
 .tm-inner table.list.skaters tbody tr:not([class*="tint"]) th:first-child, .tm-inner .plays-bar { background: var(--ground-2); }
 .tm-inner table.list tr.per td { background: var(--ground-3); }
 .tm-inner table.list tbody > tr > * { height: 34px; }
-.tm-inner .sum-cols > .sum-side:not(:empty) { margin: 0; border: 0; background: none; box-shadow: none; }
+.tm-inner .sum-cols > div:not(:empty) { margin: 0; border: 0; background: none; box-shadow: none; }
 .pl-page.wide .tm-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 [hidden] { display: none !important; }
 @media (hover: hover) {
