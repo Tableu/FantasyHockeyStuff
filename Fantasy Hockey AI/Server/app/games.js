@@ -476,16 +476,16 @@ function Summary({ game }) {
   });
   const shots = Object.fromEntries((game.shots_by_period || []).map((p) => [p.periodDescriptor.number, p]));
   const shotPeriods = periodsOf(game, Object.keys(shots).map(Number)).filter((n) => n <= 3 || shots[n]);
-  return html`
-    <${Goals} game=${game} />
-    ${rows.length > 0 && html`<h2 class="sum-h">Game stats</h2>
+  return html`<div class="sum-cols">
+    <div><${Goals} game=${game} /></div>
+    <div class="sum-side">${rows.length > 0 && html`<h2 class="sum-h">Game stats</h2>
     <div class="stats">${rows.map((r) => html`<${StatBar} ...${r} ...${names} />`)}</div>`}
     ${(game.shots_by_period || []).length > 0 && html`<h2 class="sum-h">Shots on goal</h2>
     <div class="stats">${shotPeriods.map((n) => {
       const p = shots[n];
       return p ? html`<${StatBar} label=${periodTitle(n)} a=${p.away} h=${p.home} aText=${String(p.away)} hText=${String(p.home)} ...${names} />`
         : html`<${StatBar} label=${periodTitle(n)} a=${null} h=${null} aText="–" hText="–" ...${names} />`;
-    })}</div>`}
+    })}</div>`}</div></div>
     <p class="foot">Each bar splits the stat between the teams, ${game.away.abbrev} on the left, ${game.home.abbrev} on the right; the leader is bright (for penalty minutes and giveaways, the lower). Faceoffs: wins / faceoffs. Power play: goals / chances.${LIVE.has(game.state) ? ' Updates every 5 s while the game is live.' : ''}</p>`;
 }
 

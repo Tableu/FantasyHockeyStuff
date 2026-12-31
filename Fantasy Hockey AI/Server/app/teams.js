@@ -3,7 +3,8 @@
 // on light nights, against whom (the fantasy points a team allows, in your league). Standings: by
 // division, wild card or league. Stats: each team's numbers, coloured by their place. Opponents (in a
 // league): who gives up the most fantasy points, and who plays them next. A team opens its page. On a
-// PC the standings are a column at the left of the other views. The numbers are last night's.
+// PC the standings are a column at the left of the other views, and every table is a box of its own
+// (plan pc-layout.md). The numbers are last night's.
 import { html, useState } from './vendor/htm-preact-3.1.1.mjs';
 import { api } from './api.js';
 import { useAnswer, useWide, dateOf } from './layout.js';
@@ -30,7 +31,7 @@ const viewOf = (view, views, fantasy) => (views.some(([id]) => id === view) ? vi
 export function TeamsHold({ league, wide }) {
   const beside = useWide(BESIDE_PX) && wide;
   const views = viewsFor(!!league, beside);
-  return html`<${TeamsShape} view=${viewOf(kept().view, views, !!league)} views=${views} league=${league} beside=${beside} />`;
+  return html`<${TeamsShape} view=${viewOf(kept().view, views, !!league)} views=${views} league=${league} beside=${beside} wide=${wide} />`;
 }
 
 const Team = ({ abbr, short }) => html`<${TeamLink} abbr=${abbr}><span class="tt-team"><${Logo} abbr=${abbr} /><span class="tt-name">${short ? abbr : teamLabel(abbr)}</span></span></${TeamLink}>`;
@@ -82,7 +83,7 @@ function Week({ data, wide, which, setWhich, group, setGroup, sort, setSort }) {
         ${dates.map((d) => {
           const n = week.nights[d];
           return html`<th scope="col" class=${`day ${n && n <= data.light && d >= data.today ? 'light' : ''}`} title=${n ? `${n} game${n === 1 ? '' : 's'} in the league` : 'No games'}>
-            ${dateOf(d).toLocaleDateString('en-US', { weekday: 'short' })}<br /><span class="mono">${dateOf(d).getDate()}</span></th>`;
+            ${dateOf(d).toLocaleDateString('en-US', { weekday: 'short' })}${wide ? ` ${dateOf(d).getDate()}` : ''}<br /><span class="mono">${!wide ? dateOf(d).getDate() : n ? `${n} game${n === 1 ? '' : 's'}` : 'none'}</span></th>`;
         })}
         <${SortHead} id="left" label=${which === 0 ? 'Left' : 'Gm'} cls="n" title="Games still to play" sort=${sort} onSort=${tap} />
         <${SortHead} id="light" label="Light" cls="n lt" title=${`Games on light nights: ${data.light} or fewer in the league`} sort=${sort} onSort=${tap} />
@@ -200,5 +201,5 @@ export function Teams({ league, version, wide }) {
         : view === 'opponents' ? html`<${Opponents} data=${data} group=${look.group} setGroup=${setGroup} />` : standings}`;
   return html`
     ${error && html`<${Problem} onRetry=${retry}>${error.message}</${Problem}>`}
-    ${beside ? html`<div class="tt-cols"><section class="tt-left" aria-label="Standings">${standings}</section><section class="tt-right" aria-label="Week, stats and opponents">${shown}</section></div>` : shown}`;
+    ${beside ? html`<div class="tt-cols tt-pc"><section class="tt-left" aria-label="Standings">${standings}</section><section class="tt-right" aria-label="Week, stats and opponents">${shown}</section></div>` : wide ? html`<div class="tt-pc">${shown}</div>` : shown}`;
 }

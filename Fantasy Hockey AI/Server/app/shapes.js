@@ -185,11 +185,11 @@ export function GameShape({ view, fantasy, game }) {
       <tbody><tr class="per"><td colspan="4"></td></tr></tbody><tbody class="late">${times(20, (i) => html`<tr>
       <td class="n" style="width: 52px"><${Sh} w=${32} /></td><td style="width: 38px"><${Sh} w=${24} /></td><td style="width: 50px"><${Sh} w=${28} /></td><td class="wrap"><${Sh} w=${nameW(i) + 70} /></td></tr>`)}</tbody></table></${Hold}>`;
   }
-  return html`<${Hold}><h2 class="sum-h">Goals</h2>${['1st period', '2nd period', '3rd period'].map((title, k) => html`<h3 class="per">${title}</h3>
+  return html`<${Hold}><div class="sum-cols"><div><h2 class="sum-h">Goals</h2>${['1st period', '2nd period', '3rd period'].map((title, k) => html`<h3 class="per">${title}</h3>
     <div class="late">${times(Math.floor((total + 2 - k) / 3), (i) => html`<div class="goal-card"><${ShPhoto} size=${34} /><span class="who"><span class="nm"><${Sh} w=${nameW(i)} /></span>
       <span class="meta"><${Sh} w=${130} /></span><span class="meta"><${Sh} w=${84} /></span></span><span class="sc"><${Sh} w=${48} /></span><span></span></div>`)}</div>`)}
-    <h2 class="sum-h">Game stats</h2><div class="stats late">${['Shots on goal', 'Faceoff %', 'Power play %', 'Penalty minutes'].map((label) => html`<div class="stat">
-      <div class="stat-top"><span class="v"><${Sh} w=${24} /></span><span class="l">${label}</span><span class="v r"><${Sh} w=${24} /></span></div><${Sh} w="100%" h=${8} /></div>`)}</div></${Hold}>`;
+    </div><div class="sum-side"><h2 class="sum-h">Game stats</h2><div class="stats late">${['Shots on goal', 'Faceoff %', 'Power play %', 'Penalty minutes'].map((label) => html`<div class="stat">
+      <div class="stat-top"><span class="v"><${Sh} w=${24} /></span><span class="l">${label}</span><span class="v r"><${Sh} w=${24} /></span></div><${Sh} w="100%" h=${8} /></div>`)}</div></div></div></${Hold}>`;
 }
 
 // ---------- a player's or team's page ----------
@@ -235,7 +235,7 @@ export function PageShape({ wide, shown, tabs, overview, groups }) {
 // ---------- Teams ----------
 
 // `views`: the tab's own [id, label]s; `beside`: the standings have a column of their own.
-export function TeamsShape({ view, views, league, beside }) {
+export function TeamsShape({ view, views, league, beside, wide }) {
   const rows = (n, w, cells) => times(n, (i) => html`<tr><th scope="row"><span class="tt-team"><${ShLogo} /><${Sh} w=${w || nameW(i)} /></span></th>${cells}</tr>`);
   const numbers = (widths) => widths.map((w) => html`<td class="n"><${Sh} w=${w} /></td>`);
   const bar = (...widths) => html`<div class="bar">${widths.map((w) => html`<${Sh} w=${w} h=${34} />`)}</div>`;
@@ -250,7 +250,7 @@ export function TeamsShape({ view, views, league, beside }) {
         <tbody class="late">${rows(24, 0, numbers([28, 28, 28, 28, 28]))}</tbody></table>`
         : view === 'opponents' ? html`${bar(224)}${key}<ol class="tt-face late">${times(16, (i) => html`<li><span class="tt-place"><${Sh} w=${10} /></span><${ShLogo} /><span class="tt-allow"><span class="tt-line"><${Sh} w=${nameW(i)} /><${Sh} w=${28} /></span>
           <span class="tt-track"></span></span><span class="tt-next"><span><${Sh} w=${84} /></span><${Sh} w=${92} /></span></li>`)}</ol>` : standings}`;
-  return html`<${Hold}>${beside ? html`<div class="tt-cols"><section class="tt-left">${standings}</section><section class="tt-right">${shown}</section></div>` : shown}</${Hold}>`;
+  return html`<${Hold}>${beside ? html`<div class="tt-cols tt-pc"><section class="tt-left">${standings}</section><section class="tt-right">${shown}</section></div>` : wide ? html`<div class="tt-pc">${shown}</div>` : shown}</${Hold}>`;
 }
 
 // ---------- Players ----------

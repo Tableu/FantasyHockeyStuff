@@ -653,7 +653,7 @@ table.cal td.idle .cellbtn { color: var(--text-3); }
 
 /* Games: the list, the chosen game and the goal feed side by side. */
 .games-wide { display: flex; height: 100%; }
-.games-list { flex: none; width: 360px; overflow-y: auto; border-right: 1px solid var(--rule); padding-bottom: 12px; }
+.games-list { flex: none; width: clamp(320px, 19vw, 360px); overflow-y: auto; border-right: 1px solid var(--rule); padding-bottom: 12px; }
 .game-card[aria-current="page"] { border-color: var(--you); background: var(--ground-sel); }
 .game-pane { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .game-pane .screen { flex: 1; min-height: 0; overflow-y: auto; }
@@ -1093,6 +1093,43 @@ table.pl-table tr.moved span { position: sticky; left: 0; padding-left: 12px; fo
 .pl-page.wide table.pl-table .stick { width: 84px; min-width: 84px; padding-left: 14px; }
 .pl-page.wide .pl-weekbar { padding-top: 20px; }
 
+/* The open game's tables and the goals, each a box (.float's look), under their own buttons. */
+.feed.rail { width: clamp(360px, 22vw, 420px); background: none; }
+.feed.rail .feed-bar { align-items: center; min-height: 48px; }
+.feed.rail .feed-bar .seg { margin-top: 0; }
+.feed.rail .feed-toggle { min-height: 0; padding: 0 0 0 16px; }
+.game-pane { container-type: inline-size; }
+.game-pane > .screen { padding: 0 max(0px, (100% - 1120px) / 2) 12px; }
+.game-pane .bar { padding: 8px 16px; }
+.game-pane .foot { margin: 0; padding: 0 16px 4px; }
+.game-pane .table-scroll, .game-pane table.list:not(.skaters), .feed.rail table.list { box-sizing: border-box; width: calc(100% - 32px); margin: 4px 16px 16px; border: 1px solid var(--chip-rule); border-radius: 10px; background: var(--ground-2); box-shadow: 0 6px 20px var(--float-shadow); }
+.feed.rail table.list { width: calc(100% - 24px); margin: 4px 12px 12px; }
+.game-pane .table-scroll { max-height: calc(100% - 20px); }
+.game-pane table.list, .feed.rail table.list { border-collapse: separate; border-spacing: 0; }
+.game-pane table.list:not(.skaters), .feed.rail table.list { overflow: clip; }
+.game-pane table.list tbody:last-child tr:last-child > *, .feed.rail table.list tbody tr:last-child > * { border-bottom: 0; }
+.game-pane table.list thead th { height: 28px; }
+.game-pane table.list.skaters tbody > tr > *, .game-pane table.list.box tbody > tr > * { height: 36px; }
+.game-pane table.list.skaters tbody tr:not([class*="tint"]) th:first-child { background: var(--ground-2); }
+.game-pane .plays-bar { height: 48px; }
+.game-pane table.list.plays { margin-top: 12px; }
+.game-pane table.list.plays thead th { top: 48px; }
+.game-pane table.list tr.per td { background: var(--ground-3); }
+/* Little room: the boxes nearer the edges, the box score's columns nearer each other. */
+@container (max-width: 640px) {
+  .game-pane .table-scroll, .game-pane table.list:not(.skaters) { width: calc(100% - 16px); margin-left: 8px; margin-right: 8px; }
+  .game-pane .bar { padding-left: 8px; padding-right: 8px; }
+  .game-pane table.list.skaters th:first-child { width: 128px; min-width: 128px; max-width: 128px; padding-left: 10px; }
+  .game-pane table.list.skaters .n { padding-left: 4px; padding-right: 4px; font-size: 11.5px; }
+  .game-pane table.list.skaters thead .n { font-size: 10px; letter-spacing: 0; }
+}
+/* A game's Summary with room for it: the goals, and the stats in a box beside them. */
+@container (min-width: 760px) {
+  .sum-cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; padding-top: 4px; }
+  .sum-cols > div:first-child:empty { display: none; }
+  .sum-cols > .sum-side:not(:empty) { margin: 14px 16px 16px 4px; padding-bottom: 8px; border: 1px solid var(--chip-rule); border-radius: 10px; background: var(--ground-2); box-shadow: 0 6px 20px var(--float-shadow); }
+}
+
 /* A PC window too narrow for the games, a game and the goals side by side: the goals make way while a
    game is open, and take the empty pane's room while none is. */
 @media (max-width: 1279px) {
@@ -1268,16 +1305,20 @@ table.tt-stats thead .n { letter-spacing: 0; text-transform: none; }
 .tt-next > span { display: block; }
 .app.wide .tt-next { width: 200px; }
 /* On a PC the standings and the other views fill the screen side by side, each scrolling on its own. */
-.tt-cols { display: grid; grid-template-columns: 440px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); height: 100%; }
+.tt-cols { display: grid; grid-template-columns: clamp(440px, 27vw, 500px) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); height: 100%; }
 .hold:has(> .tt-cols) { height: 100%; }
 .tt-left, .tt-right { min-height: 0; overflow-y: auto; }
-.tt-left { border-right: 1px solid var(--rule); }
 .tt-left table.tt thead th { top: 0; }
 .tt-tight .seg button { padding: 0 9px; white-space: nowrap; }
 .app.wide table.tt-week .tm { width: 23%; }
 .app.wide table.tt-week .day { width: 8.8%; }
 .app.wide table.tt-week thead .n { width: 7%; }
 .app.wide table.tt-week thead .lt { width: 8.4%; }
+/* Each table a box (.float's look), under its own buttons; past a cap the margin grows, not the gaps. */
+.tt-pc table.tt, .tt-pc .tt-face { box-sizing: border-box; width: calc(100% - 32px); max-width: 1240px; margin: 0 16px 16px; border: 1px solid var(--chip-rule); border-radius: 10px; background: var(--ground-2); box-shadow: 0 6px 20px var(--float-shadow); overflow: clip; }
+.tt-pc table.tt tbody tr:last-child > *, .tt-pc .tt-face li:last-child { border-bottom: 0; }
+.tt-pc .bar { max-width: 1240px; padding: 8px 16px; }
+.tt-pc .tt-key, .tt-pc .foot { padding-left: 16px; padding-right: 16px; }
 
 /* Players (nhlplayers.js): the search and views stay on top; tables and keys are the Teams tab's. */
 .np-top { position: sticky; top: 0; z-index: 5; background: var(--ground); }
