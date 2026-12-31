@@ -1238,13 +1238,21 @@ table.pl-table tr.moved span { position: sticky; left: 0; padding-left: 12px; fo
 .game-pane table.list.plays { margin-top: 12px; }
 .game-pane table.list.plays thead th { top: 48px; }
 .game-pane table.list tr.per td { background: var(--ground-3); }
-/* Little room: the boxes nearer the edges, the box score's columns nearer each other. */
+/* Little room: the boxes nearer the edges. */
 @container (max-width: 640px) {
   .game-pane .table-scroll, .game-pane table.list:not(.skaters) { width: calc(100% - 16px); margin-left: 8px; margin-right: 8px; }
   .game-pane .bar { padding-left: 8px; padding-right: 8px; }
-  .game-pane table.list.skaters th:first-child { width: 128px; min-width: 128px; max-width: 128px; padding-left: 10px; }
-  .game-pane table.list.skaters .n { padding-left: 4px; padding-right: 4px; font-size: 11.5px; }
-  .game-pane table.list.skaters thead .n { font-size: 10px; letter-spacing: 0; }
+}
+/* The box score's columns nearer each other until the spaced ones fit (about 700 px). */
+@container (max-width: 720px) {
+  :is(.game-pane, .tm-inner) table.list.skaters th:first-child { width: 128px; min-width: 128px; max-width: 128px; padding-left: 10px; }
+  :is(.game-pane, .tm-inner) table.list.skaters .n { padding-left: 4px; padding-right: 4px; font-size: 11.5px; }
+  :is(.game-pane, .tm-inner) table.list.skaters thead .n { font-size: 10px; letter-spacing: 0; }
+}
+/* Where every column fits, the table has no scroller of its own: the page scrolls, and the heading
+   sticks to its top. */
+@container (min-width: 540px) {
+  :is(.game-pane, .tm-inner) .table-scroll { max-height: none; overflow: clip; }
 }
 /* A game's Summary with room for it: the goals and the stats side by side, a box each. */
 @container (min-width: 760px) {
