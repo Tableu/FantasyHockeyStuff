@@ -8,12 +8,12 @@
 // agents who would start that night, the plans' picks first (GET /week/picker), and who each may
 // drop (GET /week/drops). Every change goes through POST /week/edit and the calendar comes back as
 // it now stands. The bench -- held but not starting -- is one row of counts, its players shown
-// beneath it only when opened. On a PC (`wide`, plan pc-layout.md) the week is a box with a photo in
-// each slot, and today's moves and the upgrades stay open beside it; the picker takes their place.
+// beneath it only when opened. On a PC (`wide`, plan pc-layout.md) the week is a box of short rows,
+// and today's moves and the upgrades stay open beside it; the picker takes their place.
 import { html, useState, useEffect, useRef } from './vendor/htm-preact-3.1.1.mjs';
 import { api, recall, remember, forgetAnswers, passing } from './api.js';
 import { useEscape, NoPlan, askRefresh } from './layout.js';
-import { store, PlayerLink, PlayerName, PlayerBlock, Photo, InjuryTag, isHurt, posLabel, Switch, Problem } from './ui.js';
+import { store, PlayerLink, PlayerName, PlayerBlock, InjuryTag, isHurt, posLabel, Switch, Problem } from './ui.js';
 import { PlanShape, RowsShape } from './shapes.js';
 
 const TEAM = /\s*\(([A-Z]{2,3})\)\s*$/;
@@ -347,7 +347,7 @@ export function Plan({ league, version, wide }) {
   for (const n of data.nights) for (const m of n.picks) if (m.ghost && m.index !== null) ghostIndex[m.add] = m.index;
   const ghosts = Object.keys(ghostIndex).length;
   const sheetKey = sheet && `${sheet.day}:${sheet.slot}:${sheet.occupant ? sheet.occupant.player_id : ''}`;
-  // The PC's cell: his photo, name, positions and team, and his points; what a click does is heldCell's.
+  // The PC's cell: his name, positions and team, and his points (no photo: the rows stay short, the user, 2026-12-30); what a click does is heldCell's.
   const faces = data.faces || {};
   const wideCell = (n, slot, row, c, pts, extra) => {
     const take = c.ghost && ghostIndex[c.player_id] !== undefined, f = faces[c.player] || {};
@@ -355,7 +355,6 @@ export function Plan({ league, version, wide }) {
     return html`<td><div class="pc-box"><button type="button" class=${`pc ${take ? 'ghost' : c.rental ? 'rental' : ''}${extra}`} disabled=${busy} title=${`${c.player}: ${what}`}
       aria-label=${`${dayTitle(n.day)} ${slot}: ${c.player}, ${what}`}
       onClick=${() => (take ? tryEdit({ action: 'take', label: shown, index: ghostIndex[c.player_id] }) : setSheet({ day: n.day, slot, row, occupant: c }))}>
-      <${Photo} src=${f.photo} name=${c.player} size=${36} />
       <span class="pc-who"><span class="pc-name"><span>${short(c.player)}</span><${InjuryTag} status=${c.status} /></span>
         <span class="pc-sub">${[posLabel(f.positions), teamOf(c.player)].filter(Boolean).join(' · ')}${take && html`<span class="pc-plan"> · plan ${shown}</span>`}</span></span>
       <span class="pc-pts">${pts}</span></button></div></td>`;
