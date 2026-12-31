@@ -1113,7 +1113,7 @@ table.pl-table.games tr.open { cursor: pointer; }
 .tt-key .lo, table.tt .lo { color: var(--low); }
 .tt-key .light, table.tt th.light { color: var(--warn); }
 table.tt { width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 0; }
-table.tt th, table.tt td { height: 32px; padding: 0 4px; border-bottom: 1px solid var(--rule); white-space: nowrap; font-size: 12.5px; }
+table.tt th, table.tt td { height: 36px; padding: 0 4px; border-bottom: 1px solid var(--rule); white-space: nowrap; font-size: 12.5px; }
 table.tt thead th { position: sticky; top: 45px; z-index: 3; height: 26px; border-bottom: 0; background: var(--ground-3); color: var(--text-3); font-size: 10.5px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; text-align: right; }
 table.tt thead th.tm { padding-left: 12px; text-align: left; }
 table.tt tbody th { padding-left: 12px; text-align: left; font-size: 13.5px; font-weight: 500; overflow: hidden; }
@@ -1125,7 +1125,7 @@ table.tt button.sort { height: 38px; padding: 0; border: 0; background: none; co
 table.tt button.sort.on { color: var(--you); }
 table.tt .tlink { display: inline-flex; min-width: 0; max-width: 100%; vertical-align: middle; }
 .tt-team { display: inline-flex; align-items: center; gap: 7px; min-width: 0; }
-.tt-team .logo-img, .tt-team .logo { width: 24px; height: 24px; }
+.tt-team .logo-img, .tt-team .logo { width: 32px; height: 32px; }
 .tt-name { overflow: hidden; text-overflow: ellipsis; }
 table.tt-week thead th { height: 38px; }
 table.tt-week .tm { width: 18.6%; }
@@ -1136,7 +1136,7 @@ table.tt-week thead .lt { width: 12.4%; }
 table.tt-week tbody th { font-size: 13px; font-weight: 600; }
 table.tt-week .tt-team { gap: 5px; }
 .app:not(.wide) table.tt-week tbody th { padding-left: 8px; padding-right: 0; }
-.app:not(.wide) table.tt-week .logo-img, .app:not(.wide) table.tt-week .logo { width: 21px; height: 21px; }
+.app:not(.wide) table.tt-week .logo-img, .app:not(.wide) table.tt-week .logo { width: 24px; height: 24px; }
 .app:not(.wide) .tt-game { font-size: 10.5px; letter-spacing: -.01em; }
 table.tt-week td:not(.n) { padding: 2px 1px; }
 table.tt-week .left { font-size: 14px; font-weight: 600; }
@@ -1164,7 +1164,7 @@ table.tt-stats thead .n { letter-spacing: 0; text-transform: none; }
 .tt-face { margin: 0; padding: 0; list-style: none; }
 .tt-face li { display: flex; align-items: center; gap: 10px; height: 46px; padding: 0 12px; box-sizing: border-box; border-bottom: 1px solid var(--rule); font-size: 13.5px; }
 .tt-face .tt-place { flex: none; margin: 0; }
-.tt-face .logo-img, .tt-face .logo { width: 28px; height: 28px; }
+.tt-face .logo-img, .tt-face .logo { width: 36px; height: 36px; }
 .tt-allow { flex: 1; min-width: 0; }
 .tt-allow .tt-line { display: flex; justify-content: space-between; align-items: baseline; font-weight: 600; }
 .tt-allow .mono.hi { color: var(--high); }
