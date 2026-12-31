@@ -68,7 +68,7 @@ export function PlayerTable({ label, rows, stats, sort, onSort, perGame, tonight
       <th scope="col" class="pt-today">Today <span class="proj word">proj</span></th>
       ${stats.map(([key, name, title]) => html`<${SortHead} id=${key} label=${name} title=${title} cls=${key === 'toi_pg' ? 'pt-toi' : ''} sort=${sort} onSort=${onSort} />`)}</tr></thead>
     <tbody>${rows.map((row) => html`<tr key=${row.player_id}>
-      <th scope="row" class="pt-name"><${PlayerBlock} id=${row.player_id} name=${nameOf(row)} title=${row.player} photo=${row.photo} size=${44}
+      <th scope="row" class="pt-name"><${PlayerBlock} id=${row.player_id} name=${nameOf(row)} title=${row.player} photo=${row.photo} size=${36}
         positions=${row.positions} team=${row.team} status=${row.flag}>${extra(row)}</${PlayerBlock}></th>
       ${LEAD.map(([key]) => html`<td class=${key === 'ros' ? 'proj' : key === 'fp_per_game' ? 'strong' : 'main'}>${seasonText(row, key, perGame)}</td>`)}
       <td class="pt-today"><${Today} row=${row} tonight=${live[row.player_id]} known=${!today || today.games} /></td>

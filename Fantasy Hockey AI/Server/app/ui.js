@@ -35,7 +35,7 @@ export function ThemeSwitch() {
 
 // A player's headshot (the NHL's, assets.nhle.com: the server sends its URL), a circle; his
 // initials in the circle when there is none or it cannot load (one just traded may have none
-// under his new team yet). 30 px in a phone's tables, 44 in a PC's, 36 on cards, 64 and 76 in a page's header.
+// under his new team yet). 30 px in a phone's tables, 36 in a PC's and on cards, 64 and 76 in a page's header.
 export function Photo({ src, name, size = 30 }) {
   const [failed, setFailed] = useState(false);
   useEffect(() => setFailed(false), [src]);
@@ -89,7 +89,7 @@ export function PlayerName({ id, name, positions, status, title }) {
 // A player with his photo: his name, and under it his position, team and injury, then `children` (who
 // holds him). `yours` colours the name.
 export function PlayerBlock({ id, name, title, photo, size = 30, positions, team, status, yours, children }) {
-  return html`<span class=${`np-who ${size >= 44 ? 'big' : ''}`}><${Photo} src=${photo} name=${name} size=${size} />
+  return html`<span class=${`np-who ${size >= 36 ? 'big' : ''}`}><${Photo} src=${photo} name=${name} size=${size} />
     <span class="np-id"><${PlayerLink} id=${id} cls=${yours ? 'np-name you' : 'np-name'} title=${title || name}>${name}</${PlayerLink}>
       <span class="np-sub">${posLabel(positions)}${team && ` · ${team}`}<${InjuryTag} status=${status} />${children}</span></span></span>`;
 }

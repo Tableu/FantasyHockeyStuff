@@ -34,8 +34,8 @@ const seasonRows = (n, columns) => times(n, (i) => html`<tr>
 const FloatShape = ({ label, labels, n }) => html`<section class="float"><table class="pt"><thead><tr><th scope="col" class="pt-name">${label}</th>
     ${FP_HEADS.map(([key, name, , proj]) => html`<${SortHead} id=${key} label=${name} cls=${`pt-f ${key === 'fp_per_game' ? 'strong' : ''}`} proj=${proj} sort=${null} onSort=${still} />`)}
     <th scope="col" class="pt-today">Today <span class="proj word">proj</span></th>${labels.map((name) => html`<${SortHead} id=${name} label=${name} cls=${name === 'TOI' ? 'pt-toi' : ''} sort=${null} onSort=${still} />`)}</tr></thead>
-  <tbody class="late">${times(n, (i) => html`<tr><th scope="row" class="pt-name"><span class="np-who big"><${ShPhoto} size=${44} /><span class="np-id"><span class="np-name"><${Sh} w=${nameW(i) + 24} /></span><span class="np-sub"><${Sh} w=${44} /></span></span></span></th>
-    ${FP_HEADS.map(() => html`<td><${Sh} w=${32} /></td>`)}<td class="pt-today"><${Sh} w="100%" h=${40} /></td>${labels.map(() => html`<td><${Sh} w=${18} /></td>`)}</tr>`)}</tbody></table></section>`;
+  <tbody class="late">${times(n, (i) => html`<tr><th scope="row" class="pt-name"><span class="np-who big"><${ShPhoto} size=${36} /><span class="np-id"><span class="np-name"><${Sh} w=${nameW(i) + 24} /></span><span class="np-sub"><${Sh} w=${44} /></span></span></span></th>
+    ${FP_HEADS.map(() => html`<td><${Sh} w=${32} /></td>`)}<td class="pt-today"><${Sh} w="100%" h=${36} /></td>${labels.map(() => html`<td><${Sh} w=${18} /></td>`)}</tr>`)}</tbody></table></section>`;
 
 export function RosterShape({ wide }) {
   if (wide) {

@@ -604,7 +604,7 @@ table.roster .sep { border-left: 1px solid var(--rule-strong); }
 .pt-page .fa-note { flex: none; font-size: 12.5px; }
 table.pt { width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 0; }
 table.pt th, table.pt td { box-sizing: border-box; padding: 0 10px 0 0; border-bottom: 1px solid var(--rule); background: var(--ground-2); text-align: right; white-space: nowrap; }
-table.pt td { height: 52px; font-family: var(--mono); font-size: 13.5px; color: var(--text-2); }
+table.pt td { height: 44px; font-family: var(--mono); font-size: 13.5px; color: var(--text-2); }
 table.pt td.main, table.pt td.strong { color: var(--text); }
 table.pt td.strong { font-weight: 600; }
 table.pt td.zero { color: var(--text-3); }
@@ -620,11 +620,11 @@ table.pt thead .pt-name { z-index: 3; }
 table.pt td.pt-today { padding: 0 0 0 14px; text-align: left; }
 table.pt button.sort { height: 30px; padding: 0; border: 0; background: none; color: inherit; font: inherit; letter-spacing: inherit; text-transform: inherit; white-space: nowrap; cursor: pointer; }
 table.pt button.sort.on { color: var(--you); }
-.pt-game { display: flex; align-items: center; justify-content: space-between; gap: 8px; height: 40px; padding: 0 12px; border-radius: 5px; background: var(--chip-bg); }
-.pt-vs { min-width: 0; display: flex; flex-direction: column; line-height: 1.25; font-family: var(--sans); font-size: 11.5px; color: var(--text-2); }
+.pt-game { display: flex; align-items: center; justify-content: space-between; gap: 8px; height: 36px; padding: 0 12px; border-radius: 5px; background: var(--chip-bg); }
+.pt-vs { min-width: 0; display: flex; flex-direction: column; line-height: 1.2; font-family: var(--sans); font-size: 11.5px; color: var(--text-2); }
 .pt-vs b { font-size: 13.5px; font-weight: 600; color: var(--text); }
 .pt-vs span { overflow: hidden; text-overflow: ellipsis; }
-.pt-game .points { flex: none; align-items: flex-end; font-size: 14px; line-height: 1.25; }
+.pt-game .points { flex: none; align-items: flex-end; font-size: 14px; line-height: 1.2; }
 .pt-game .points .you { font-weight: 600; }
 .pt-out { font-family: var(--sans); font-size: 12px; font-weight: 600; color: var(--bad); }
 .pt-idle { padding-left: 12px; font-family: var(--sans); font-size: 12.5px; color: var(--text-3); }
@@ -1245,8 +1245,8 @@ table.tt-stats thead .n { letter-spacing: 0; text-transform: none; }
 .np-groups .seg { width: max-content; }
 .np-groups .seg button { height: 30px; padding: 0 9px; white-space: nowrap; }
 .np-who { display: flex; align-items: center; gap: 7px; min-width: 0; }
-.np-who.big { gap: 11px; }
-.np-who.big .np-name { font-size: 15.5px; font-weight: 600; }
+.np-who.big { gap: 10px; }
+.np-who.big .np-name { font-size: 14.5px; font-weight: 600; }
 .np-who.big .np-sub { font-size: 12px; gap: 4px; }
 .np-id { display: flex; flex-direction: column; align-items: flex-start; min-width: 0; line-height: 1.25; }
 .np-name { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13.5px; font-weight: 500; }
