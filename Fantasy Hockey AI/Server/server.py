@@ -129,6 +129,7 @@ import livewin  # noqa: E402
 import roster  # noqa: E402
 import suggestions  # noqa: E402
 import week as week_module  # noqa: E402
+import faces  # noqa: E402
 import paths  # noqa: E402
 import league_secrets  # noqa: E402
 import planpass  # noqa: E402
@@ -736,15 +737,20 @@ def make_app(worker: Worker) -> FastAPI:
         return {"today": today_module.of(read_plan(saved[-1]) if saved else None, day.isoformat(), slate),
                 "ice_time": playerlist.ice_time(cards.files, day)}, {"date": day.isoformat(), "games": slate is not None}
 
+    def photo_of(chosen, plan):
+        """photo(player_id, team): his headshot's URL on the plan's day, or None."""
+        nhl_ids = views[chosen.name].owners._nhl_ids(paths.players())
+        plan_day = dt.date.fromisoformat(plan["game_date"]) if plan.get("game_date") else worker.today()
+        return lambda player_id, team: live_games.headshot(nhl_ids.get(int(player_id)), team, plan_day)
+
+    def with_faces(chosen, plan, answer):
+        return {"league": chosen.name, **answer, "faces": faces.faces(plan, answer, photo_of(chosen, plan))}
+
     @app.get("/roster")
     def get_roster(league: str | None = None):
         """The Roster's Season table: the newest plan's roster as it stands (roster.py)."""
         chosen, path, plan = newest(league)
-        nhl_ids = views[chosen.name].owners._nhl_ids(paths.players())
-        plan_day = dt.date.fromisoformat(plan["game_date"]) if plan.get("game_date") else worker.today()
-
-        def photo(player_id, team):
-            return live_games.headshot(nhl_ids.get(int(player_id)), team, plan_day)
+        photo = photo_of(chosen, plan)
 
         beside, today = beside_today(chosen)
         return {"league": chosen.name, "file": path.name,
@@ -753,11 +759,7 @@ def make_app(worker: Worker) -> FastAPI:
     @app.get("/players")
     def get_players(league: str | None = None):
         chosen, path, plan = newest(league)
-        nhl_ids = views[chosen.name].owners._nhl_ids(paths.players())
-        plan_day = dt.date.fromisoformat(plan["game_date"]) if plan.get("game_date") else worker.today()
-
-        def photo(player_id, team):
-            return live_games.headshot(nhl_ids.get(int(player_id)), team, plan_day)
+        photo = photo_of(chosen, plan)
 
         def games_on(date):
             try:
@@ -854,13 +856,13 @@ def make_app(worker: Worker) -> FastAPI:
     @app.get("/week")
     def get_week(week: str = "this", show: str | None = None, league: str | None = None):
         chosen, path, _, shown = book(league, week)
-        return {"league": chosen.name, "file": path.name, **shown.view(slot_rows[chosen.name], show)}
+        return with_faces(chosen, shown.plan, {"file": path.name, **shown.view(slot_rows[chosen.name], show)})
 
     @app.get("/week/picker")
     def get_picker(day: str, week: str = "this", occupant: int | None = None, slot: str | None = None,
                    league: str | None = None):
         chosen, path, _, shown = book(league, week)
-        return {"league": chosen.name, **shown.picker(day, occupant, slot)}
+        return with_faces(chosen, shown.plan, shown.picker(day, occupant, slot))
 
     @app.get("/week/drops")
     def get_drops(day: str, add: int, week: str = "this", occupant: int | None = None, league: str | None = None):
@@ -877,8 +879,8 @@ def make_app(worker: Worker) -> FastAPI:
             raise HTTPException(422, str(error))
         saved = choices.save(chosen.name, new, worker.day())
         _, _, _, shown = book(league, body.week)
-        return {"league": chosen.name, "file": path.name, "choices": saved,
-                **shown.view(slot_rows[chosen.name], body.show)}
+        return with_faces(chosen, shown.plan, {"file": path.name, "choices": saved,
+                                               **shown.view(slot_rows[chosen.name], body.show)})
 
 
     @app.get("/matchup")
@@ -937,8 +939,8 @@ def make_app(worker: Worker) -> FastAPI:
     @app.get("/suggestions")
     def get_suggestions(week: str = "this", league: str | None = None):
         chosen, path, plan = newest(league)
-        return {"league": chosen.name, "file": path.name,
-                **suggestions.suggestions_view(plan, choices.load(chosen.name, worker.day()), week)}
+        return with_faces(chosen, plan, {"file": path.name,
+                                         **suggestions.suggestions_view(plan, choices.load(chosen.name, worker.day()), week)})
 
     @app.post("/choices/pick")
     def pick(body: Pick, league: str | None = None):

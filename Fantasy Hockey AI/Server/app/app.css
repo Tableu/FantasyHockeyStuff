@@ -49,6 +49,7 @@
   --ghost: #6CA8E0;                /* a suggested pick, dashed */
   --ghost-bg: #0F1C30;
   --open-bg: #2A1418;              /* an open spot */
+  --open-soft: #1D131B;            /* one of the many in the PC's week */
   --open-text: #FF9C9C;
   --open-dim: #B87A80;
   --good-bg: #123A2C;              /* an ADD, a goal */
@@ -127,6 +128,7 @@
   --ghost: #3A78B5;
   --ghost-bg: #F0F7FE;
   --open-bg: #FDECEC;
+  --open-soft: #FDF4F4;
   --open-text: #B3202C;
   --open-dim: #9A4A50;
   --good-bg: #DDF3E9;
@@ -404,7 +406,7 @@ table.cal td.rental .pt { color: var(--you-2); }
 .drop-list { flex: 1; min-height: 0; overflow-y: auto; }
 .drop-list button { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 40px; padding: 0 12px; border: 0; border-top: 1px solid var(--rule); background: transparent; color: var(--text); font-size: 13px; cursor: pointer; text-align: left; }
 .drop-list button[aria-checked="true"] { background: var(--mine-bg); }
-.drop-list .dot { flex: none; width: 14px; height: 14px; border-radius: 7px; border: 2px solid var(--faint-line); }
+.drop-list .dot { flex: none; width: 14px; height: 14px; border-radius: 7px; border: 2px solid var(--faint-line); background: transparent; }
 .drop-list button[aria-checked="true"] .dot { border-color: var(--you-2); background: var(--you-2); }
 .drop-list .who { flex: 1; }
 .sheet-foot { display: flex; gap: 8px; justify-content: flex-end; padding: 10px 12px; border-top: 1px solid var(--rule-strong); }
@@ -631,18 +633,12 @@ table.pt button.sort.on { color: var(--you); }
 table.pt td.pt-empty { padding: 24px 16px; text-align: left; font-family: var(--sans); font-size: 13px; color: var(--text-3); }
 @media (hover: hover) { table.pt tbody tr:hover > * { background: var(--ground-3); } }
 
-/* Planner: the calendar beside the picker, each scrolling on its own. */
-.split { display: flex; height: 100%; }
-.split-main { flex: 1; min-width: 0; overflow: auto; }
 /* The Planner's column: banner, week and plan chips fixed at the top, the calendar scrolling under
    them (its own box, both ways, so its days' header sticks). A long open banner scrolls inside itself. */
 .plan-col { display: flex; flex-direction: column; height: 100%; min-height: 0; overflow: hidden; }
 .plan-col > * { flex: none; }
 .plan-col > .table-scroll { flex: 0 1 auto; min-height: 0; max-height: none; }
 .plan-col .tb-body { max-height: 40vh; overflow-y: auto; }
-.dock { flex: none; width: 400px; min-height: 0; display: flex; flex-direction: column; background: var(--ground-2); border-left: 1px solid var(--rule-strong); }
-.app.wide table.cal { width: 100%; }
-.app.wide table.cal .day { width: auto; min-width: 116px; max-width: none; }
 table.cal td.chosen { box-shadow: inset 0 0 0 2px var(--you); }
 /* The bench: one row of counts, its players beneath it when opened. */
 table.cal .bench-toggle { padding: 0; min-height: 32px; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; white-space: nowrap; }
@@ -902,6 +898,133 @@ table.h2h tr.bench-h button { display: flex; justify-content: space-between; ali
 .mu-table tr.total td:last-child .hd > span:last-child { text-align: right; }
 .mu-table table.h2h tr.bench-h td { padding: 0; background: var(--ground-3); }
 .mu-table table.h2h tr.bench-h button { padding: 0 14px; }
+
+/* A PC's Plan (plan.js): the week in a box, a photo in each slot; today's moves and the upgrades
+   beside it, or the picker in their place, kept in sight. In a narrower window the moves come first
+   and the upgrades last, and the picker floats over the page. */
+.plan-page { box-sizing: border-box; height: 100%; overflow-y: auto; padding: 12px 16px 24px; display: flex; flex-direction: column; gap: 16px; }
+.plan-page > .plan-main { order: 1; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
+.plan-page > .plan-side { display: contents; }
+.plan-page > .plan-side > :not(:first-child) { order: 2; }
+.plan-page > * > .foot { margin: 0; padding: 0 2px; font-size: 12.5px; }
+.plan-pick { position: fixed; z-index: 20; top: 84px; right: 16px; bottom: 16px; width: 420px; box-shadow: 0 12px 40px var(--shadow); }
+@media (min-width: 1280px) {
+  .plan-page { display: grid; grid-template-columns: minmax(0, 1fr) clamp(340px, 24vw, 420px); grid-auto-rows: max-content; align-items: start; padding-left: max(16px, (100% - 1700px) / 2); padding-right: max(16px, (100% - 1700px) / 2); }
+  .plan-page > .plan-main { order: 0; }
+  .plan-page > .plan-side { grid-column: 2; min-width: 0; display: flex; flex-direction: column; gap: 16px; }
+  .plan-page > .plan-side:has(.plan-pick) { position: sticky; top: 0; }
+  .plan-pick { position: static; width: auto; height: min(782px, calc(100vh - 110px)); box-shadow: 0 6px 20px var(--float-shadow); }
+}
+.plan-page .plan-top, .plan-page .plan-chips { padding: 0; }
+.plan-page .plan-top .seg button { height: 32px; padding: 0 12px; font-size: 12.5px; }
+.plan-page .plan-top .note { font-size: 12.5px; color: var(--text-3); }
+.plan-page .plan-chips { gap: 12px; }
+.plan-page .chips-row { flex: 1; flex-wrap: wrap; }
+.plan-page .pchip { height: 44px; padding: 0 12px; border: 1px solid var(--rule-strong); }
+.plan-page .pchip[aria-pressed="true"] { border-color: var(--text); }
+.plan-page .plan-chips .btn.use { height: 44px; padding: 0 16px; }
+table.pcal { width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 0; }
+table.pcal th, table.pcal td { box-sizing: border-box; height: 40px; padding: 0; border-top: 1px solid var(--rule); white-space: nowrap; }
+table.pcal tr.sep > * { border-top-color: var(--rule-strong); }
+table.pcal thead th { position: sticky; top: -12px; z-index: 2; height: 46px; padding: 0 12px 0 14px; border-top: 0; background: var(--ground-3); text-align: left; }
+table.pcal .slot, table.pcal thead .slot { width: 52px; padding: 0; background: var(--ground-3); color: var(--text-3); font-size: 11.5px; font-weight: 600; text-align: center; }
+table.pcal .t { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; font-size: 13px; }
+table.pcal .t .mono { font-size: 12px; font-weight: 500; color: var(--text-2); }
+table.pcal .o { display: block; font-size: 11px; font-weight: 500; color: var(--text-3); }
+table.pcal .o.some { color: var(--open-text); }
+.pc-box { container-type: inline-size; padding: 1px 4px; }
+.pc { box-sizing: border-box; display: flex; align-items: center; gap: 8px; width: 100%; height: 36px; padding: 0 9px 0 5px; border: 1px solid transparent; border-radius: 5px; background: transparent; color: var(--text); text-align: left; }
+button.pc { cursor: pointer; }
+.pc-who { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.2; }
+.pc-name { display: flex; align-items: center; gap: 5px; min-width: 0; font-size: 13.5px; font-weight: 600; }
+.pc-name > span:first-child { overflow: hidden; text-overflow: ellipsis; }
+.pc-sub { overflow: hidden; text-overflow: ellipsis; font-size: 11px; color: var(--text-3); }
+.pc-pts { font-family: var(--mono); font-size: 13px; font-weight: 500; color: var(--text-2); }
+.pc.rental { background: var(--rental-bg); }
+.pc.ghost { border: 1px dashed var(--ghost); background: var(--ghost-bg); }
+.pc.rental .pc-name, .pc.ghost .pc-name, .pc.rental .pc-pts, .pc.ghost .pc-pts, .pc.rental .pc-sub, .pc.ghost .pc-sub { color: var(--you-2); }
+.pc.open { background: var(--open-soft); color: var(--open-text); font-size: 13px; font-weight: 600; }
+.pc.sum { color: var(--text-2); font-size: 12.5px; }
+.pc .plus { flex: none; width: 28px; text-align: center; font-size: 18px; line-height: 1; }
+.pc.sum .plus { font-size: 11px; }
+.pc.idle .pc-name, .pc.idle .pc-pts { color: var(--text-3); }
+.pc.idle .pc-pts { font-family: var(--sans); font-size: 11.5px; }
+.pc.chosen { box-shadow: 0 0 0 2px var(--you); }
+@media (hover: hover) { button.pc:not(:disabled):hover { background: var(--ground-3); } button.pc.open:not(:disabled):hover { background: var(--open-bg); } }
+/* A narrow night: smaller, then without his photo. */
+@container (max-width: 180px) {
+  .pc { gap: 6px; padding: 0 6px 0 3px; }
+  .pc .photo { width: 24px !important; height: 24px !important; }
+  .pc .plus { width: 24px; }
+  .pc-name { font-size: 13px; }
+  .pc-pts { font-size: 12px; }
+  .pc-plan { display: none; }
+}
+@container (max-width: 150px) {
+  .pc { gap: 4px; padding-left: 5px; }
+  .pc .photo { display: none; }
+  .pc .plus { width: 12px; font-size: 15px; }
+  .pc-name { font-size: 12.5px; }
+  .pc-pts { font-size: 11.5px; }
+}
+.pp { box-sizing: border-box; display: flex; align-items: center; gap: 6px; min-height: 32px; margin: 3px 4px; padding: 0 2px 0 10px; border: 1px solid var(--chip-rule); border-radius: 5px; background: var(--rental-bg); font-size: 12.5px; }
+.pp > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--text-2); }
+.pp b { font-weight: 600; color: var(--you-2); }
+.pp.ghost { border: 1px dashed var(--ghost); background: transparent; }
+.pp.out { border-color: var(--low-rule); background: var(--low-bg); }
+.pp.out b, .pp .why { color: var(--bad); }
+.pp .why { display: block; font-size: 11px; white-space: normal; }
+.pp button { flex: none; width: 28px; height: 28px; padding: 0; border: 0; background: none; color: var(--text-2); font-size: 13px; cursor: pointer; }
+.pp button.take { color: var(--you); font-size: 19px; font-weight: 600; }
+.pm-head { box-sizing: border-box; display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 40px; margin: 0; padding: 0 14px; border-bottom: 1px solid var(--rule); background: var(--ground-3); font-size: 14px; font-weight: 700; }
+.pm-head .meta { font-size: 12px; }
+.pm-head .tb-count { display: inline-flex; margin-left: 4px; min-width: 20px; height: 20px; vertical-align: middle; }
+.pm-head .k { font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--text-3); }
+.pm-none { margin: 0; padding: 12px 14px; font-size: 13px; color: var(--text-3); }
+.pm-move { padding: 6px 14px; }
+.pm-move + .pm-move { border-top: 1px solid var(--rule); }
+.pm-move .meta { margin: 0 0 6px; font-size: 12px; }
+.pm-line { display: flex; align-items: center; gap: 12px; height: 46px; }
+.pm-line .tag { flex: none; box-sizing: border-box; min-width: 46px; text-align: center; }
+.pm-line .np-who, .pm-up .np-who { flex: 1; }
+.pm-line .proj { flex: none; font-size: 13px; }
+.pm-line .word { font-family: var(--sans); font-size: 11px; }
+.pm-up { display: flex; align-items: center; gap: 10px; height: 44px; padding: 0 14px; border-bottom: 1px solid var(--rule); }
+.pm-up > .mono { flex: none; min-width: 52px; text-align: right; font-size: 14px; font-weight: 600; }
+.pm-up > .high, .pm-adds td.high { color: var(--high); }
+.pm-adds td.low { color: var(--low); }
+.pm-adds .np-sub, .pm-up .np-sub { max-width: 100%; }
+.pm-adds .np-sub > span:last-child, .pm-up .np-sub > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.pm-up.off .np-who { opacity: .65; }
+.pm-tag { flex: none; padding: 2px 6px; border-radius: 3px; background: var(--tint-you); color: var(--you); font-size: 11px; font-weight: 600; white-space: nowrap; }
+.pm-more { display: block; width: 100%; height: 36px; border-bottom: 1px solid var(--rule); text-align: center; }
+.pm-mode { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 14px; font-size: 12px; line-height: 1.35; color: var(--text-2); }
+.pm-close { width: 32px; height: 32px; margin-right: -8px; display: flex; align-items: center; justify-content: center; padding: 0; border: 0; background: none; color: var(--text-2); cursor: pointer; }
+.plan-pick { display: flex; flex-direction: column; }
+.plan-pick > * { flex: none; }
+.pm-what { margin: 0; padding: 10px 14px; font-size: 12.5px; line-height: 1.4; color: var(--text-2); }
+.plan-pick .filters { padding: 0 14px 10px; }
+.plan-pick .adds { flex: 3 1 0; }
+.plan-pick .drops { flex: 2 1 0; }
+.plan-pick .drops-head { padding: 10px 14px 6px; font-size: 13px; letter-spacing: 0; text-transform: none; color: var(--text); }
+.plan-pick .drops-head > span { font-size: 11.5px; color: var(--text-3); }
+.plan-pick .drop-list button { min-height: 38px; padding: 0 14px; border-top: 0; }
+.plan-pick .sheet-foot { display: grid; grid-template-columns: 1fr 1fr; padding: 12px 14px; border-top-color: var(--rule); }
+.plan-pick .sheet-foot .btn { height: 38px; }
+table.pm-adds { width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 0; }
+table.pm-adds th, table.pm-adds td { box-sizing: border-box; height: 44px; padding: 0 10px 0 0; border-bottom: 1px solid var(--rule); text-align: right; font-family: var(--mono); font-size: 13px; font-weight: 500; }
+table.pm-adds thead th { position: sticky; top: 0; z-index: 2; width: 46px; height: 28px; background: var(--ground-3); color: var(--text-3); font-family: var(--sans); font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; }
+table.pm-adds thead th:first-child { width: auto; padding-left: 14px; text-align: left; }
+table.pm-adds thead th:nth-child(3) { width: 56px; }
+table.pm-adds thead th:last-child { width: 42px; }
+@media (max-width: 1599px) { .plan-pick .np-who.big .np-name { font-size: 13.5px; } .plan-pick .np-who.big { gap: 8px; } }
+table.pm-adds tbody th { padding: 0 8px 0 14px; font-family: var(--sans); text-align: left; }
+table.pm-adds tbody th > div { display: flex; align-items: center; gap: 8px; }
+table.pm-adds tbody th .np-who { flex: 1; }
+table.pm-adds tbody tr { cursor: pointer; }
+table.pm-adds tr.sel > * { background: var(--mine-bg); }
+table.pm-adds tr.sel > th { box-shadow: inset 3px 0 0 var(--you); }
+@media (hover: hover) { table.pm-adds tbody tr:not(.sel):hover > * { background: var(--ground-3); } }
 
 /* Games, live (the design's Games artboards, 2026-11-08). A live game's period in a grey pill and its
    clock (MM:SS) with NHL.com's sweep under it -- a white bar crossing a 2 px track in 1 s, then 4 s

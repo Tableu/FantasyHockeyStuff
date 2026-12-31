@@ -8,11 +8,12 @@
 // agents who would start that night, the plans' picks first (GET /week/picker), and who each may
 // drop (GET /week/drops). Every change goes through POST /week/edit and the calendar comes back as
 // it now stands. The bench -- held but not starting -- is one row of counts, its players shown
-// beneath it only when opened. On a PC (`wide`) the picker is a panel beside the calendar.
+// beneath it only when opened. On a PC (`wide`, plan pc-layout.md) the week is a box with a photo in
+// each slot, and today's moves and the upgrades stay open beside it; the picker takes their place.
 import { html, useState, useEffect, useRef } from './vendor/htm-preact-3.1.1.mjs';
 import { api, recall, remember, forgetAnswers, passing } from './api.js';
 import { useEscape, NoPlan, askRefresh } from './layout.js';
-import { store, PlayerLink, PlayerName, InjuryTag, isHurt, posLabel, Switch, Problem } from './ui.js';
+import { store, PlayerLink, PlayerName, PlayerBlock, Photo, InjuryTag, isHurt, posLabel, Switch, Problem } from './ui.js';
 import { PlanShape, RowsShape } from './shapes.js';
 
 const TEAM = /\s*\(([A-Z]{2,3})\)\s*$/;
@@ -31,6 +32,11 @@ function short(full) {
 }
 const teamOf = (full) => ((full || '').match(TEAM) || [])[1] || '';
 const last = (full) => short(full).split(' ').pop();
+const bare = (full) => (full || '').replace(TEAM, '');
+// A player named in an answer, whose `faces` has his id, positions and photo (faces.py; none in an
+// answer saved before it).
+const Block = ({ of, faces = {}, status, children }) => { const f = faces[of] || {}; return html`<${PlayerBlock} id=${f.id} name=${bare(of)} title=${of} photo=${f.photo} size=${36}
+  positions=${f.positions} team=${teamOf(of)} status=${status}>${children}</${PlayerBlock}>`; };
 
 function dayTitle(iso) {
   const [y, m, d] = iso.slice(0, 10).split('-').map(Number);
@@ -85,15 +91,57 @@ function TodayBanner({ sugg, onTogether, busy }) {
       ${sugg.upgrades.length > UPGRADES_SHOWN && html`<button type="button" class="link-btn you tb-more" onClick=${() => setAllUps(!allUps)}>
         ${allUps ? 'Fewer' : `+${sugg.upgrades.length - UPGRADES_SHOWN} more`}</button>`}
       <div class="tb-mode">
-        <span class="meta">${chosen !== sugg.together ? 'Re-planning…'
-          : chosen ? "Week plans are made after today's upgrades" : 'Week plans are made apart from them'}</span>
+        <span class="meta">${modeText(sugg)}</span>
         <${Switch} label="Week plans and upgrades" options=${[[true, 'Together'], [false, 'Apart']]} value=${!!chosen} onPick=${onTogether} disabled=${busy} />
       </div>
     </div>`}
   </section>`;
 }
 
-function Sheet({ league, week, sheet, onClose, onDone, docked }) {
+const modeText = (sugg) => (sugg.together_chosen !== sugg.together ? 'Re-planning…'
+  : sugg.together_chosen ? "Week plans are made after today's upgrades" : 'Week plans are made apart from them');
+
+// The PC's: today's moves, a player added and dropped on a line each.
+function TodayMoves({ sugg }) {
+  const line = (kind, name, rate, word) => {
+    const [bg, fg] = tagOf(kind);
+    return html`<div class="pm-line"><span class="tag" style=${`background: var(${bg}); color: var(${fg})`}>${word}</span>
+      <${Block} of=${name} faces=${sugg.faces} />
+      ${rate !== null && rate !== undefined && html`<span class="proj mono" title="Projected fantasy points a game">${f2(rate)} <span class="word">a game</span></span>`}</div>`;
+  };
+  return html`<section class="float" aria-label="Moves to make today">
+    <h2 class="pm-head"><span>Moves to make today <span class=${`tb-count ${sugg.today.length ? '' : 'zero'}`}>${sugg.today.length}</span></span>
+      <span class="meta">${dayTitle(sugg.day)} · on ${sugg.platform}</span></h2>
+    ${!sugg.today.length && html`<p class="pm-none">No moves today.</p>`}
+    ${sugg.today.map((m) => {
+      const ir = m.kind.startsWith('IR'), claim = m.kind.toUpperCase().includes('CLAIM');
+      return html`<div class="pm-move">
+        ${m.add && line(m.kind, m.add, m.add_rate, ir ? 'OFF IR' : claim ? 'CLAIM' : 'ADD')}
+        ${m.drop && line(ir ? m.kind : 'drop', m.drop, m.drop_rate, ir ? 'TO IR' : 'DROP')}
+        ${m.note && html`<p class="meta">${m.note}</p>`}</div>`;
+    })}
+  </section>`;
+}
+
+const UPGRADES_WIDE = 6;
+function Upgrades({ sugg, onTogether, busy }) {
+  const [all, setAll] = useState(false);
+  const shown = all ? sugg.upgrades : sugg.upgrades.slice(0, UPGRADES_WIDE);
+  return html`<section class="float" aria-label="Upgrades">
+    <h2 class="pm-head"><span>Upgrades <span class="meta">${sugg.clearing ? `${sugg.clearing} clear${sugg.clearing === 1 ? 's' : ''} the bar` : 'none clears the bar'}</span></span>
+      <span class="k" title="What the move gains, less the bar it has to clear">Edge</span></h2>
+    ${!sugg.upgrades.length && html`<p class="pm-none">No pickups priced.</p>`}
+    ${shown.map((u) => html`<div class=${`pm-up ${u.clears ? '' : 'off'}`}>
+      <${Block} of=${u.add} faces=${sugg.faces}><span>· for ${u.drop ? short(u.drop) : 'an open spot'}</span></${Block}>
+      ${u.in_plan && html`<span class="pm-tag" title="One of today's moves">Today</span>`}
+      <span class=${`mono ${u.clears ? 'high' : 'dim'}`} title=${`gain ${sg(u.gain)} − bar ${f2(u.bar)}`}>${sg(u.edge)}</span></div>`)}
+    ${sugg.upgrades.length > UPGRADES_WIDE && html`<button type="button" class="link-btn you pm-more" onClick=${() => setAll(!all)}>${all ? 'Show fewer' : `Show ${sugg.upgrades.length - UPGRADES_WIDE} more`}</button>`}
+    <div class="pm-mode"><span>${modeText(sugg)}</span>
+      <${Switch} label="Week plans and upgrades" options=${[[true, 'Together'], [false, 'Apart']]} value=${!!sugg.together_chosen} onPick=${onTogether} disabled=${busy} /></div>
+  </section>`;
+}
+
+function Sheet({ league, week, sheet, onClose, onDone, wide }) {
   const [list, setList] = useState(null);
   const [error, setError] = useState(null);
   const [filter, setFilter] = useState('All');
@@ -138,19 +186,28 @@ function Sheet({ league, week, sheet, onClose, onDone, docked }) {
   // A cell's or a row's tap picks a player; his page opens from his name here, in the picker's own text.
   const his = occupant && html`<${PlayerLink} id=${occupant.player_id} cls="named">${short(occupant.player)}</${PlayerLink}>`;
   const counts = list && list.counts_from !== sheet.day ? ` (adds count from ${weekday(list.counts_from)})` : '';
+  const what = html`${occupant
+    ? (occupant.rental ? html`Replacing ${his} from this night`
+      : html`Swapping out ${his} from this night: <span class="bad">he is dropped for good</span>, and the week gain does not count what he is worth after this week`)
+    : wide ? 'Open that night' : 'Open'}${counts}.`;
+  // The plans that pick him, on a PC: the first by name, and how many more.
+  const planTag = (f) => { const by = [...new Set(f.plans.split(', ').map((x) => x.replace(' alt', '')))]; return html`<span class="pm-tag" title=${`In plan${by.length > 1 ? 's' : ''} ${by.join(', ')}`}>${by[0]}${by.length > 1 ? ` +${by.length - 1}` : ''}</span>`; };
+  const wideRow = (f) => { const on = !!sel && sel.player_id === f.player_id; return html`<tr class=${on ? 'sel' : ''} tabindex="0" aria-selected=${on}
+      onClick=${(e) => { if (!e.target.closest('a')) choosePlayer(f); }} onKeyDown=${(e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); choosePlayer(f); } }}>
+    <th scope="row"><div><${Block} of=${f.player} faces=${list.faces} status=${f.status}>${f.days && html`<span>· ${f.days.map(weekday).join(' ')}</span>`}</${Block}>${f.plans && planTag(f)}</div></th>
+    <td>${f2(f.pts)}</td><td class=${f.gain < 0 ? 'low' : 'high'}>${sg(f.gain)}</td><td class="dim">${f.games}</td></tr>`; };
   return html`
-    ${!docked && html`<div class="scrim" onClick=${onClose}></div>`}
-    <section class=${docked ? 'dock' : 'sheet'} role=${docked ? 'region' : 'dialog'} aria-label=${`Add on ${dayTitle(sheet.day)}`}>
-      <div class="sheet-head">
+    ${!wide && html`<div class="scrim" onClick=${onClose}></div>`}
+    <section class=${wide ? 'float plan-pick' : 'sheet'} role=${wide ? 'region' : 'dialog'} aria-label=${`Add on ${dayTitle(sheet.day)}`}>
+      ${wide ? html`<h2 class="pm-head"><span>${dayTitle(sheet.day)} · ${sheet.slot} slot</span>
+          <button type="button" class="pm-close" aria-label="Close" title="Close (Esc)" onClick=${onClose}><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"></path></svg></button></h2>
+        <p class="pm-what">${what}</p>` : html`<div class="sheet-head">
         <span class="title">${dayTitle(sheet.day)} · ${sheet.slot} slot</span>
-        <span class="sub">${occupant
-          ? (occupant.rental ? html`Replacing ${his} from this night`
-            : html`Swapping out ${his} from this night: <span class="bad">he is dropped for good</span>, and the week gain does not count what he is worth after this week`)
-          : 'Open'}${counts}.
+        <span class="sub">${what}
           ${occupant
             ? `Free agents who can play ${sheet.slot === 'BN' ? 'any position' : `the ${sheet.slot} slot`} that night: the AI's picks first, then the most points that night. Week: the week's lineup points with the swap.`
             : `Free agents who can play the ${sheet.slot} slot and would start that night: the AI's picks first, then the most points that night. Week: the lineup points he adds this week.`}</span>
-      </div>
+      </div>`}
       ${error && html`<${Problem} onRetry=${!list ? readList : sel && !drops ? () => choosePlayer(sel) : null}>${error}</${Problem}>`}
       ${list && list.positions.length > 1 && html`
         <div class="filters"><span>Position</span>
@@ -161,6 +218,9 @@ function Sheet({ league, week, sheet, onClose, onDone, docked }) {
             ? `${short(list.occupant_name)} is already dropped on ${dayTitle(list.dropped_by.day)} for ${short(list.dropped_by.add_name)}: take that pick out to swap him out here.`
             : list.moves_full ? "Your picks use up the week's moves left: take one out to add here."
             : 'No free agent who plays that night would start.'}</p>`
+          : wide ? html`<table class="pm-adds"><thead><tr><th scope="col">Free agents</th><th scope="col" title="Points that night">Pts</th>
+              <th scope="col" title=${occupant ? "The week's lineup points with the swap" : 'The lineup points he adds this week'}>Week</th><th scope="col" title="Games left this week">Left</th></tr></thead>
+              <tbody>${shown.map(wideRow)}</tbody></table>`
           : html`<table class="list fixed">
             <thead><tr><th scope="col" style="width: 34px">AI</th><th scope="col">Player</th>
               <th scope="col" class="n" style="width: 50px">Pts</th><th scope="col" class="n" style="width: 58px">Week</th>
@@ -188,7 +248,7 @@ function Sheet({ league, week, sheet, onClose, onDone, docked }) {
       </div>
       <div class="sheet-foot">
         <button type="button" class="btn" onClick=${onClose}>Cancel</button>
-        <button type="button" class="btn primary" disabled=${busy || !sel || !drops || !drops.drops.length} onClick=${add}>Add</button>
+        <button type="button" class="btn primary" disabled=${busy || !sel || !drops || !drops.drops.length} onClick=${add}>Add${wide && sel ? ` ${short(sel.player)}` : ''}</button>
       </div>
     </section>`;
 }
@@ -267,7 +327,8 @@ export function Plan({ league, version, wide }) {
     }
   };
 
-  const banner = sugg && html`<${TodayBanner} sugg=${sugg} onTogether=${setTogether} busy=${busy} />`;
+  const banner = sugg && (wide ? html`<div class="plan-page"><div class="plan-side"><${TodayMoves} sugg=${sugg} /><${Upgrades} sugg=${sugg} onTogether=${setTogether} busy=${busy} /></div></div>`
+    : html`<${TodayBanner} sugg=${sugg} onTogether=${setTogether} busy=${busy} />`);
   if (error && !data) {
     return error.status === 404
       ? html`<${NoPlan} />`
@@ -286,11 +347,25 @@ export function Plan({ league, version, wide }) {
   for (const n of data.nights) for (const m of n.picks) if (m.ghost && m.index !== null) ghostIndex[m.add] = m.index;
   const ghosts = Object.keys(ghostIndex).length;
   const sheetKey = sheet && `${sheet.day}:${sheet.slot}:${sheet.occupant ? sheet.occupant.player_id : ''}`;
+  // The PC's cell: his photo, name, positions and team, and his points; what a click does is heldCell's.
+  const faces = data.faces || {};
+  const wideCell = (n, slot, row, c, pts, extra) => {
+    const take = c.ghost && ghostIndex[c.player_id] !== undefined, f = faces[c.player] || {};
+    const what = take ? `plan ${shown}'s pickup, click to add him to your picks` : c.rental ? 'your pickup, click to replace' : 'rostered, click to swap for a rental';
+    return html`<td><div class="pc-box"><button type="button" class=${`pc ${take ? 'ghost' : c.rental ? 'rental' : ''}${extra}`} disabled=${busy} title=${`${c.player}: ${what}`}
+      aria-label=${`${dayTitle(n.day)} ${slot}: ${c.player}, ${what}`}
+      onClick=${() => (take ? tryEdit({ action: 'take', label: shown, index: ghostIndex[c.player_id] }) : setSheet({ day: n.day, slot, row, occupant: c }))}>
+      <${Photo} src=${f.photo} name=${c.player} size=${28} />
+      <span class="pc-who"><span class="pc-name"><span>${short(c.player)}</span><${InjuryTag} status=${c.status} /></span>
+        <span class="pc-sub">${[posLabel(f.positions), teamOf(c.player)].filter(Boolean).join(' · ')}${take && html`<span class="pc-plan"> · plan ${shown}</span>`}</span></span>
+      <span class="pc-pts">${pts}</span></button></div></td>`;
+  };
   // A held player's cell -- the shown plan's pickup not yours (dashed, tap to take), your pickup
   // (⇄, to replace) or a rostered player (to swap out) -- in slot row `row` (a lineup row's
   // index, or `b<i>` for the bench's).
   const heldCell = (n, slot, row, c, pts, extra = '') => {
     const chosen = sheet && sheet.day === n.day && sheet.row === row ? ' chosen' : '';
+    if (wide) return wideCell(n, slot, row, c, pts, `${extra}${chosen}`);
     if (c.ghost && ghostIndex[c.player_id] !== undefined) {
       return html`<td class=${`day ghost${extra}${chosen}`}><button type="button" class="cellbtn" disabled=${busy} title=${c.player}
         aria-label=${`${dayTitle(n.day)} ${slot}: ${c.player}, plan ${shown}'s pickup, tap to add him to your picks`}
@@ -305,14 +380,14 @@ export function Plan({ league, version, wide }) {
       <${PlayerName} name=${`${short(c.player)}${c.rental ? ' ⇄' : ''}`} status=${c.status} /><span class="pt">${pts}</span></button></td>`;
   };
   const benchRows = Math.max(0, ...data.nights.map((n) => n.bench.length));
-  const picker = sheet && html`<${Sheet} key=${sheetKey} league=${league} week=${week} sheet=${sheet} docked=${wide}
+  const picker = sheet && html`<${Sheet} key=${sheetKey} league=${league} week=${week} sheet=${sheet} wide=${wide}
       onClose=${() => setSheet(null)} onDone=${async (body) => { await edit(body); setSheet(null); }} />`;
   const chips = data.plans.length ? [['mine', 'Mine', `${f2(data.mine_points)} pts`, false],
-    ...data.plans.map((p) => [p.label, `Plan ${p.label}`, `${sg(p.points - data.mine_points)} vs mine`, p.points > data.mine_points + 0.005])] : [];
-  const calendar = html`
+    ...data.plans.map((p) => [p.label, `Plan ${p.label}`, `${sg(p.points - data.mine_points)} ${wide ? 'pts' : 'vs mine'}`, p.points > data.mine_points + 0.005])] : [];
+  const top = html`
     <div class="plan-top">
       ${data.has_next ? html`<${Switch} label="Week" options=${[['this', `Week ${data.week}`], ['next', `Week ${data.next_week}`]]} value=${week} onPick=${setWeek} />` : html`<span class="wk">Week ${data.which === 'next' ? data.next_week : data.week}</span>`}
-      <span class="note">${note}${data.left_out ? html`<span class="bad"> · ${data.left_out} left out</span>` : ''}</span>
+      <span class="note">${wide ? 'All points are projected · ' : ''}${note}${data.left_out ? html`<span class="bad"> · ${data.left_out} left out</span>` : ''}</span>
     </div>
     ${chips.length > 0 && html`<div class="plan-chips">
       <div class="chips-row" role="group" aria-label="Show plan">
@@ -323,14 +398,17 @@ export function Plan({ league, version, wide }) {
         })}
       </div>
       ${shown && ghosts > 0 && html`<button type="button" class="btn primary use" disabled=${busy}
-        onClick=${() => tryEdit({ action: 'use', label: shown })}>Use ${shown}</button>`}
+        onClick=${() => tryEdit({ action: 'use', label: shown })}>Use ${wide ? 'plan ' : ''}${shown}</button>`}
       ${!shown && data.picks > 0 && html`<button type="button" class="btn use" disabled=${busy}
         onClick=${() => tryEdit({ action: 'clear' })}>Clear picks</button>`}
-    </div>`}
+    </div>`}`;
+  const said = html`${data.no_plans && html`<div class="plan-none">${data.no_plans}</div>`}
+    ${error && html`<${Problem} onRetry=${retry}>${error.message}</${Problem}>`}`;
+  const empty = html`<div class="empty">No nights left to plan this week.</div>`;
+  const calendar = html`${top}
     <p class="plan-proj proj">All points here are projected.</p>
-    ${data.no_plans && html`<div class="plan-none">${data.no_plans}</div>`}
-    ${error && html`<${Problem} onRetry=${retry}>${error.message}</${Problem}>`}
-    ${!data.nights.length ? html`<div class="empty">No nights left to plan this week.</div>` : html`
+    ${said}
+    ${!data.nights.length ? empty : html`
     <div class="table-scroll">
       <table class="cal">
         <thead><tr><th scope="col" class="slot">Slot</th>
@@ -389,8 +467,28 @@ export function Plan({ league, version, wide }) {
   // Today's moves, the week and plan chips and the days' header stay at the top; only the
   // calendar's rows scroll (.plan-col).
   if (!wide) return html`<div class="plan-col">${banner}${calendar}</div>${picker}`;
-  return html`<div class="split">
-    <div class="split-main plan-col">${banner}${calendar}</div>
-    ${picker || html`<aside class="dock idle"><p class="foot">Click an open slot (+), one of your pickups (⇄) or a rostered player to choose who goes in that night.</p></aside>`}
+  const openCell = (n, slot, r) => html`<td><div class="pc-box"><button type="button" class=${`pc open${sheet && sheet.day === n.day && sheet.row === r ? ' chosen' : ''}`} disabled=${busy}
+    aria-label=${`${dayTitle(n.day)} ${slot}: open, choose a free agent`} onClick=${() => setSheet({ day: n.day, slot, row: r, occupant: null })}><span class="plus" aria-hidden="true">+</span>Open</button></div></td>`;
+  const pickChip = (m) => html`<div class=${`pp ${m.problem ? 'out' : m.ghost ? 'ghost' : ''}`}><span title=${`${m.add_name}${m.drop ? ` for ${m.drop_name}` : ''}`}><b>${short(m.add_name)}</b> ${m.drop ? `for ${short(m.drop_name)}` : 'in an open spot'}${m.kind === 'claim' && !m.problem ? ` · claim, from ${weekday(m.effective)}` : ''}
+      ${m.problem && html`<span class="why">left out: ${m.problem}</span>`}</span>
+    ${m.ghost ? html`<button type="button" class="take" aria-label=${`Add ${m.add_name} to your picks`} title="Add to your picks" disabled=${busy || m.index === null} onClick=${() => tryEdit({ action: 'take', label: shown, index: m.index })}>+</button>`
+      : html`<button type="button" aria-label=${`Take out ${m.add_name}`} title="Take out" disabled=${busy} onClick=${() => tryEdit({ action: 'unpick', day: m.picked, add: m.add })}>✕</button>`}</div>`;
+  const flipBench = () => setBenchOpen(!benchOpen);
+  const board = html`<section class="float" aria-label="The week, slot by slot"><table class="pcal">
+    <thead><tr><th scope="col" class="slot">Slot</th>${data.nights.map((n) => html`<th scope="col"><span class="t"><b>${dayTitle(n.day)}</b><span class="mono">${f2(n.points)}</span></span>
+      <span class=${`o ${n.open ? 'some' : ''}`}>${n.open ? `${n.open} open` : 'full'}</span></th>`)}</tr></thead>
+    <tbody>
+      ${data.nights.some((n) => n.picks.length) && html`<tr><th scope="row" class="slot">Picks</th>${data.nights.map((n) => html`<td>${n.picks.map(pickChip)}</td>`)}</tr>`}
+      ${data.slot_rows.map((slot, r) => html`<tr class=${r === 0 || data.slot_rows[r - 1] !== slot ? 'sep' : ''}><th scope="row" class="slot">${slot}</th>
+        ${data.nights.map((n) => { const c = n.cells[r]; return c.player_id ? heldCell(n, slot, r, c, f2(c.pts)) : openCell(n, slot, r); })}</tr>`)}
+      ${benchRows > 0 && html`<tr class="sep"><th scope="row" class="slot">BN</th>${data.nights.map((n) => { const plays = n.bench.filter((c) => c.plays).length; return html`<td><div class="pc-box"><button type="button" class="pc sum"
+        aria-expanded=${benchOpen} onClick=${flipBench}><span class="plus" aria-hidden="true">${benchOpen ? '▾' : '▸'}</span>${n.bench.length} on the bench${plays ? ` · ${plays} play${plays === 1 ? 's' : ''}` : ''}</button></div></td>`; })}</tr>`}
+      ${benchRows > 0 && benchOpen && Array.from({ length: benchRows }, (_, i) => html`<tr><th scope="row" class="slot">BN</th>
+        ${data.nights.map((n) => { const c = n.bench[i]; return c ? heldCell(n, 'BN', `b${i}`, c, c.plays ? f2(c.pts) : isHurt(c.status) ? '' : 'no game', c.plays ? '' : ' idle') : html`<td></td>`; })}</tr>`)}
+    </tbody></table></section>`;
+  return html`<div class="plan-page">
+    <div class="plan-main">${top}${said}${data.nights.length ? board : empty}</div>
+    <div class="plan-side">${picker || (sugg && html`<${TodayMoves} sugg=${sugg} /><${Upgrades} sugg=${sugg} onTogether=${setTogether} busy=${busy} />`)}
+      ${!picker && html`<p class="foot">Click a slot in the week to choose who plays there that night: an open one, one of your pickups or a player you hold.</p>`}</div>
   </div>`;
 }

@@ -94,7 +94,15 @@ export function PlanShape({ wide }) {
       <tbody><tr><th scope="row" class="slot picks-h">Picks</th>${times(left, () => html`<td class="day picks"></td>`)}</tr></tbody>
       <tbody class="late">${times(15, () => html`<tr><th scope="row" class="slot"><${Sh} w=${16} /></th>${times(left, night)}</tr>`)}</tbody></table></div>`;
   if (!wide) return html`<${Hold} cls="col plan-col">${table}</${Hold}>`;
-  return html`<${Hold} cls="fill"><div class="split"><div class="split-main plan-col">${table}</div><aside class="dock idle"></aside></div></${Hold}>`;
+  const cell = (i) => html`<td><div class="pc-box"><div class="pc"><${ShPhoto} size=${28} /><span class="pc-who"><span class="pc-name"><${Sh} w=${nameW(i) - 20} /></span><span class="pc-sub"><${Sh} w=${44} /></span></span><span class="pc-pts"><${Sh} w=${26} /></span></div></div></td>`;
+  const who = (i) => html`<span class="np-who big"><${ShPhoto} size=${36} /><span class="np-id"><span class="np-name"><${Sh} w=${nameW(i)} /></span><span class="np-sub"><${Sh} w=${96} /></span></span></span>`;
+  return html`<${Hold} cls="plan-page"><div class="plan-main">
+      <div class="plan-top late"><${Sh} w=${128} h=${32} /><span class="note"><${Sh} w=${220} /></span></div>
+      <div class="plan-chips late"><div class="chips-row">${times(6, () => html`<${Sh} w=${92} h=${44} />`)}</div></div>
+      <div class="float"><table class="pcal"><thead><tr><th scope="col" class="slot">Slot</th>${times(left, () => html`<th scope="col"><span class="t"><${Sh} w=${70} /><${Sh} w=${36} /></span><span class="o"><${Sh} w=${38} /></span></th>`)}</tr></thead>
+        <tbody class="late">${times(14, (r) => html`<tr><th scope="row" class="slot"><${Sh} w=${16} /></th>${times(left, (d) => cell(r + d))}</tr>`)}</tbody></table></div></div>
+    <div class="plan-side"><div class="float"><h2 class="pm-head">Moves to make today</h2><div class="pm-move late">${times(2, (i) => html`<div class="pm-line"><${Sh} w=${44} h=${18} />${who(i)}</div>`)}</div></div>
+      <div class="float"><h2 class="pm-head">Upgrades</h2><div class="late">${times(6, (i) => html`<div class="pm-up">${who(i)}<${Sh} w=${34} /></div>`)}</div></div></div></${Hold}>`;
 }
 
 // ---------- Matchup ----------
