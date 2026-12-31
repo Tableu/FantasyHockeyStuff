@@ -1078,20 +1078,29 @@ table.pl-table tr.moved span { position: sticky; left: 0; padding-left: 12px; fo
 .pl-page.wide .pl-who .bio { font-size: 13px; }
 .pl-page.wide .pl-owner .k { font-size: 11px; }
 .pl-page.wide .pl-owner .t { font-size: 16px; }
-.pl-cols { flex: 1; min-height: 0; display: grid; grid-template-columns: clamp(360px, 32vw, 440px) minmax(0, 1fr); }
-.pl-left { overflow-y: auto; background: var(--ground-2); border-right: 1px solid var(--rule); }
+.pl-cols { flex: 1; min-height: 0; box-sizing: border-box; width: 100%; max-width: 1840px; margin: 0 auto; display: grid; grid-template-columns: clamp(360px, 32vw, 476px) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
+.pl-left { overflow-y: auto; padding: 16px 0 16px 16px; }
+.pl-left .pl-overview, .pl-page.wide .pl-card, .pl-page.wide .tm-inner { border: 1px solid var(--chip-rule); border-radius: 10px; background: var(--ground-2); box-shadow: 0 6px 20px var(--float-shadow); }
 .pl-left .pl-strip > div { background: var(--ground); }
-.pl-right { min-width: 0; min-height: 0; display: flex; flex-direction: column; padding: 0 20px; }
-.pl-page.wide .pl-tabs { background: none; }
+.pl-right { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.pl-page.wide .pl-tabs { margin: 0 16px; background: none; }
+.pl-page.wide .tm-inner .pl-tabs { margin: 0; }
 .pl-page.wide .pl-tabs button { flex: none; padding: 0 16px; font-size: 14px; }
-.pl-page.wide .pl-body { padding: 16px 0; }
-.pl-page.wide .pl-card { border: 1px solid var(--rule); border-radius: 8px; overflow: hidden; }
+.pl-page.wide .pl-body { padding: 16px; }
+.pl-page.wide .pl-card { overflow: hidden; }
 .pl-page.wide .pl-advanced { display: flex; flex-direction: column; gap: 16px; padding: 0; }
 .pl-page.wide .pl-advanced .pl-card:first-child { padding-bottom: 14px; }
 .pl-page.wide .pl-fill { height: auto; max-height: 100%; }
 .pl-page.wide table.pl-table:not(.log) th, .pl-page.wide table.pl-table:not(.log) td { padding: 0 8px; }
 .pl-page.wide table.pl-table .stick { width: 84px; min-width: 84px; padding-left: 14px; }
 .pl-page.wide .pl-weekbar { padding-top: 20px; }
+.pl-page.wide table.pl-table th, .pl-page.wide table.pl-table td { height: 38px; background: var(--ground-2); }
+.pl-page.wide table.pl-table thead th { height: 28px; background: var(--ground-3); }
+.pl-page.wide table.pl-table tr.moved td { height: 28px; background: var(--ground-3); }
+.pl-page.wide table.pl-table tbody tr:last-child > * { border-bottom: 0; }
+.pl-page.wide table.pl-table tbody tr:not(.moved):hover > * { background: var(--ground-sel); }
+.pl-page.wide .pl-day.done:not(.won), .pl-page.wide .pl-day.ahead { background: var(--ground-3); }
+.pl-page.wide .pcard, .pl-page.wide .tm-goalie, .pl-page.wide .goal-card:not([class*="tint"]) { background: var(--ground); }
 
 /* The open game's tables and the goals, each a box (.float's look), under their own buttons. */
 .feed.rail { width: clamp(360px, 22vw, 420px); background: none; }
@@ -1206,7 +1215,12 @@ table.pl-table.games tr.open { cursor: pointer; }
 .tm-game { position: absolute; inset: 0; z-index: 4; display: flex; flex-direction: column; background: var(--ground); padding-top: env(safe-area-inset-top); }
 .tm-back { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 12px 8px 6px; border-bottom: 1px solid var(--rule); }
 .tm-back button { height: 32px; display: flex; align-items: center; gap: 4px; padding: 0 8px 0 0; border: 0; background: none; color: var(--you); font-size: 13px; font-weight: 600; cursor: pointer; }
-.pl-page.wide .tm-inner { display: flex; flex-direction: column; min-height: 0; max-height: 100%; border: 1px solid var(--rule); border-radius: 8px; overflow: hidden; }
+.pl-page.wide .tm-inner { container-type: inline-size; display: flex; flex-direction: column; min-height: 0; max-height: 100%; overflow: hidden; }
+/* A game opened here fills the box: its tables on the box's ground, no boxes of their own. */
+.tm-inner table.list.skaters tbody tr:not([class*="tint"]) th:first-child, .tm-inner .plays-bar { background: var(--ground-2); }
+.tm-inner table.list tr.per td { background: var(--ground-3); }
+.tm-inner table.list tbody > tr > * { height: 34px; }
+.tm-inner .sum-cols > .sum-side:not(:empty) { margin: 0; border: 0; background: none; box-shadow: none; }
 .pl-page.wide .tm-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 [hidden] { display: none !important; }
 @media (hover: hover) {
