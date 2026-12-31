@@ -240,20 +240,23 @@ class Teams:
 
     def _lines(self, lineup: list, last: dict, teams: dict, team_id: int, season: str, on_ice: dict) -> dict:
         """The last game's lines by even-strength units, `others` (dressed in none of them: a 13th
-        forward's shifts, a seventh defenseman, one hurt early), its power plays with their share of
-        the time, and who started the last games in goal. Players by id. `toi`: each one's seconds at 5v5
-        and on the power play in that game (ice_time), {} without shifts."""
+        forward's shifts, a seventh defenseman, one hurt early), its power plays and penalty kills with
+        their share of the time, and who started the last games in goal. Players by id. `toi`: each one's seconds at 5v5,
+        on the power play and killing one in that game (ice_time), {} without shifts."""
         order = lambda p: (SIDES.get(p["position"], 3), p["name"])
         units = lambda key, numbers: [u for u in ([p["id"] for p in sorted((p for p in lineup if p[key] == n), key=order)] for n in numbers) if u]
-        power = power_units(lineup)
-        seconds = [sum(p["pp_seconds"] or 0 for p in unit) for unit in power]
+        def special(units, kind, stored, order):
+            seconds = lambda p: on_ice[p["id"]][kind] if p["id"] in on_ice else p[stored] or 0
+            whole = sum(seconds(p) for p in lineup if p["position"] != "G")       # the unit's share of all its skaters' time
+            return [{"players": [p["id"] for p in sorted(unit, key=lambda p: order(p, seconds(p)))],
+                     "share": round(100 * sum(map(seconds, unit)) / whole)} for unit in units if unit and whole]
         recent = [g["starter_id"] for g in self._log(season, {team_id})[:LAST_GAMES] if g["starter_id"]]
         return {"date": plain(last["date"])[:10], "home": last["home_id"] == team_id,
                 "opp": teams.get(last["away_id"] if last["home_id"] == team_id else last["home_id"]),
                 "forwards": units("line", (1, 2, 3, 4)), "pairs": units("pair", (1, 2, 3)), "toi": on_ice,
                 "others": [p["id"] for p in sorted(lineup, key=order) if p["line"] is None and p["pair"] is None and p["position"] != "G"],
-                "power_plays": [{"players": [p["id"] for p in sorted(unit, key=lambda p: -(p["pp_seconds"] or 0))],
-                                 "share": round(100 * s / sum(seconds))} for unit, s in zip(power, seconds) if unit and sum(seconds)],
+                "power_plays": special(power_units(lineup), 1, "pp_seconds", lambda p, s: -s),
+                "penalty_kills": special(kill_units(lineup), 2, "sh_seconds", lambda p, s: (p["position"] == "D", -s)),
                 "goalies": [{"id": i, "starts": recent.count(i)} for i in sorted(set(recent), key=lambda i: (-recent.count(i), recent.index(i)))],
                 "goalie_games": len(recent), "names": {p["id"]: p["name"] for p in lineup}}
 
@@ -385,7 +388,7 @@ def asked(cursor, sql: str, *params) -> list:
 
 
 def ice_time(ask, game: dict, team_id: int) -> dict:
-    """{player id: [seconds at 5v5, on the power play]} for the team's skaters in a game, by who is on the
+    """{player id: [seconds at 5v5, on the power play, killing one]} for the team's skaters in a game, by who is on the
     ice, as the game's own box score and Lines count them (games.compute_lines): the stored lineups' go
     on past a penalty's end to the next play, a minute at times. {} for a game without shifts."""
     shifts = [s for s in ask(SHIFTS_SQL, game["game_id"]) if s["period"] != lineup_calc.SHOOTOUT_PERIOD]
@@ -396,16 +399,14 @@ def ice_time(ask, game: dict, team_id: int) -> dict:
         start = (s["period"] - 1) * lineup_calc.PERIOD_SECONDS
         for second in range(start + s["start_s"], min(start + s["end_s"], total)):
             sides[s["team_id"]][second].add(s["id"])
-    out = {s["id"]: [0, 0] for s in shifts if s["team_id"] == team_id and s["id"] not in goalies}
+    out = {s["id"]: [0, 0, 0] for s in shifts if s["team_id"] == team_id and s["id"] not in goalies}
     other = next(t for t in sides if t != team_id)
     for us, them in zip(sides[team_id], sides[other]):
         ours, theirs = us - goalies, them - goalies
-        kind = None
-        if them & goalies:              # their goalie in: a sixth attacker is no power play
-            if len(ours) >= 5 and len(theirs) >= 5 and us & goalies:
-                kind = 0
-            elif len(theirs) <= 4 and len(ours) > len(theirs):
-                kind = 1
+        # The side a man short has its goalie in: a sixth attacker is no power play.
+        kind = (0 if len(ours) >= 5 and len(theirs) >= 5 and us & goalies and them & goalies
+                else 1 if len(theirs) <= 4 and len(ours) > len(theirs) and them & goalies
+                else 2 if len(ours) <= 4 and len(theirs) > len(ours) and us & goalies else None)
         if kind is not None:
             for p in ours:
                 out[p][kind] += 1
@@ -421,6 +422,17 @@ def power_units(lineup: list) -> list:
     if len(used) >= 8 and any(len(unit) < 4 for unit in stored):
         return [used[:5], used[5:10]]
     return stored
+
+
+def kill_units(lineup: list) -> list:
+    """The game's two penalty-kill units. One stored short of its four (its players' time together split
+    two ways): then the two forwards and two defensemen most used, and the next two of each."""
+    stored = [[p for p in lineup if p["pk_unit"] == n] for n in (1, 2)]
+    if not any(stored) or all(len(unit) in (0, 4) for unit in stored):
+        return stored
+    used = lambda defense: [p for p in sorted(lineup, key=lambda p: -(p["sh_seconds"] or 0))
+                            if p["sh_seconds"] and p["position"] != "G" and (p["position"] == "D") == defense]
+    return [used(False)[a:a + 2] + used(True)[a:a + 2] for a in (0, 2)]
 
 
 TEAMS_SQL = "SELECT TeamID AS id, Abbreviation AS abbrev FROM Reference.Teams"
@@ -439,7 +451,8 @@ LAST_GAME_SQL = """
 
 LINEUP_SQL = """
     SELECT l.PlayerID AS id, p.FullName AS name, l.PositionCode AS position, l.ForwardLine AS line,
-           l.DefensePair AS pair, l.PowerPlayUnit AS pp_unit, l.PPSeconds AS pp_seconds
+           l.DefensePair AS pair, l.PowerPlayUnit AS pp_unit, l.PPSeconds AS pp_seconds,
+           l.PenaltyKillUnit AS pk_unit, l.SHSeconds AS sh_seconds
     FROM Lineups.GameLineups l JOIN Reference.Players p ON p.PlayerID = l.PlayerID
     WHERE l.GameID = ? AND l.TeamID = ? AND l.Dressed = 1"""
 
