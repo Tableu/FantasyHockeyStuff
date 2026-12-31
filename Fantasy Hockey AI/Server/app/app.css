@@ -1176,8 +1176,11 @@ table.tt-stats thead .n { letter-spacing: 0; text-transform: none; }
 .tt-next { flex: none; width: 104px; font-size: 11px; line-height: 1.35; color: var(--text-2); }
 .tt-next > span { display: block; }
 .app.wide .tt-next { width: 200px; }
-.tt-cols { display: grid; grid-template-columns: 440px minmax(0, 1fr); align-items: start; }
-.tt-left { border-right: 1px solid var(--rule); min-height: 100%; }
+/* On a PC the standings and the other views fill the screen side by side, each scrolling on its own. */
+.tt-cols { display: grid; grid-template-columns: 440px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); height: 100%; }
+.hold:has(> .tt-cols) { height: 100%; }
+.tt-left, .tt-right { min-height: 0; overflow-y: auto; }
+.tt-left { border-right: 1px solid var(--rule); }
 .tt-left table.tt thead th { top: 0; }
 .tt-tight .seg button { padding: 0 9px; white-space: nowrap; }
 .app.wide table.tt-week .tm { width: 23%; }
