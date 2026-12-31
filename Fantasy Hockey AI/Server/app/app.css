@@ -420,7 +420,7 @@ table.cal td.rental .pt { color: var(--you-2); }
 .game-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; padding: 10px 12px 0; }
 .game-card { position: relative; display: flex; flex-direction: column; gap: 4px; padding: 8px 10px; border-radius: 6px; border: 1px solid var(--rule); background: var(--ground-2); text-decoration: none; color: var(--text); }
 .game-top { display: flex; justify-content: space-between; align-items: center; font-size: 11.5px; }
-.game-team { display: grid; grid-template-columns: 26px minmax(0, 1fr) 24px; gap: 6px; align-items: center; height: 34px; }
+.game-team { display: grid; grid-template-columns: 36px minmax(0, 1fr) 24px; gap: 6px; align-items: center; height: 40px; }
 .game-team .tn { display: flex; flex-direction: column; line-height: 1.15; font-size: 14px; font-weight: 600; }
 .game-team .sog { font-family: var(--mono); font-size: 10.5px; font-weight: 400; color: var(--text-3); }
 .game-team .score { font-family: var(--mono); font-size: 16px; font-weight: 600; text-align: right; }
@@ -1098,6 +1098,12 @@ table.pl-table.games tr.open { cursor: pointer; }
 .photo.sh, .logo-img.sh { border-radius: 50%; border-color: transparent; background: var(--shape); }
 .logo-img.sh { height: 26px; }
 .logo-img.big.sh { height: 44px; }
+/* The Games screens' logos, their shapes too: on the cards, and beside a game's score. */
+.game-team .logo-img, .game-team .logo { width: 36px; height: 36px; }
+.scoreboard .logo-img, .scoreboard .logo { width: 48px; height: 48px; }
+.app.wide .scoreboard .logo-img, .app.wide .scoreboard .logo { width: 68px; height: 68px; }
+.game-team .logo, .scoreboard .logo { border-radius: 50%; }
+.app:not(.wide) .scoreboard .side { gap: 6px; }   /* a power play's tag clears the clock */
 .pl-head .sh { background: rgba(255, 255, 255, .28); }
 .late { animation: late .15s .15s both, pulse 1.6s .3s ease-in-out infinite; }
 .hold.col, .hold.fill { flex: 1; min-height: 0; display: flex; flex-direction: column; height: 100%; }
