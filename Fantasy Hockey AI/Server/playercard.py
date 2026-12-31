@@ -411,18 +411,25 @@ def fantasy(plan: dict | None, player_id: int, goalie: bool) -> dict | None:
         return out
     out.update({"waivers": bool(row.get("on_waivers")), "on_ir": bool(row.get("on_ir")),
                 "positions": row.get("positions"), "status": row.get("status"),
-                "rate": row.get("rate"), "ros": row.get("ros_points"),
-                "per_game": row.get("per_game"), "tonight": row.get("plays_tonight"),
-                "back": row.get("back")})
+                "ros": row.get("ros_points"), **coming(plan, row, goalie)})
+    return out
+
+
+def coming(plan: dict, row: dict, goalie: bool) -> dict:
+    """What night_projection reads of a plan's `row` (the Matchup tab's too, headtohead.py)."""
+    out = {"plan_day": plan.get("game_date"), "rate": row.get("rate"), "per_game": row.get("per_game"),
+           "tonight": row.get("plays_tonight"), "back": row.get("back")}
     if goalie:
         out["line"] = plan.get("goalie_line")
-        out["starts"] = (plan.get("goalie_starts") or {}).get(str(player_id), {})
+        out["starts"] = (plan.get("goalie_starts") or {}).get(str(row["player_id"]), {})
     return out
 
 
 def night_projection(word: dict | None, date: str, goalie: bool) -> dict:
-    """{"projected", "start"} for a coming night: his latest points per game (a goalie's chance to
-    start x the league line), 0 on a night he is expected to miss (`out`)."""
+    """{"projected", "start"} for a coming night, 0 on one he is expected to miss (`out`). A skater:
+    tonight, the nightly model's points for this game; later, his longer-term rate (the plan's
+    `rate`; the user, 2026-12-30) -- the nightly number has that one game's opponent and doubts in
+    it. A goalie: his chance to start that night x the league line."""
     if not word or word.get("per_game") is None or date < (word["plan_day"] or ""):
         return {}
     if word["back"] and date < word["back"]:
@@ -433,9 +440,8 @@ def night_projection(word: dict | None, date: str, goalie: bool) -> dict:
         if share is None or word["line"] is None:
             return {}
         return {"projected": round(share * word["line"], 2), "start": round(share, 3)}
-    if word["back"]:                # back from injury by then: his latest is a hurt night's 0
-        return {} if word["rate"] is None else {"projected": word["rate"], "start": None}
-    return {"projected": word["per_game"], "start": None}
+    value = word["per_game"] if tonight and not word["back"] else word["rate"]     # hurt: tonight's is 0
+    return {} if value is None else {"projected": value, "start": None}
 
 
 def weeks(facts: dict, today: dt.date, starts_on: str, weights: dict | None, word: dict | None) -> list:

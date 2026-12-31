@@ -165,7 +165,7 @@ function nightOf(game, data, live, results) {
     return { opp, value: f1(data.fantasy.line), sub: `${Math.round(100 * game.start)}% start`, cls: 'ahead model',
       title: 'Projected fantasy points if he starts; below it, the chance he starts' };
   }
-  return { opp, value: f1(game.projected), sub: 'proj', cls: 'ahead model', title: 'Projected fantasy points if he plays' };
+  return { opp, value: f1(game.projected), sub: 'proj', cls: 'ahead model', title: 'Projected fantasy points: for tonight, this game; for a later night, his longer-term rate' };
 }
 
 function Week({ data, live }) {

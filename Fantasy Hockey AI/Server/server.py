@@ -906,14 +906,12 @@ def make_app(worker: Worker) -> FastAPI:
         with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
             boxes = dict(zip([d.isoformat() for d in dates],
                              pool.map(lambda d: nhl(chosen, "day", d, held)["players"], dates)))
-        workbench = (suggestions.plans_shown(today_plan, "this") or [{}])[0].get("workbench")
         # The projection the Overview shows (week_projection); the newest plan only while it is
         # still this week's -- on the week's last night it can be next week's.
         newest_path = worker.newest_plan(chosen)
         newest_plan = read_plan(newest_path) if newest_path else today_plan
         projection = week_projection(chosen, newest_plan if newest_plan.get("week") == today_plan.get("week") else today_plan)
-        h2h = headtohead.view([d.isoformat() for d in dates], today.isoformat(), plans, lineups, boxes, workbench,
-                              projection)
+        h2h = headtohead.view([d.isoformat() for d in dates], today.isoformat(), plans, lineups, boxes, projection)
         for p in h2h["players"]:
             p["photo"] = live_games.headshot(nhl_ids.get(p["player_id"]), p["team"], today)
         # The plan's P(win) carried through tonight's games (livewin.py): no call beyond the above.

@@ -169,8 +169,8 @@ def test_week_of_a_skater(cards):
     games = {g["date"]: g for g in this["games"]}
     assert games["2026-12-21"]["played"] is False           # his team played, he did not
     assert games["2026-12-22"]["fp"] == 5.0
-    assert games["2026-12-25"]["projected"] == games["2026-12-26"]["projected"] == 2.5
-    assert this["total"] == 10.0 and coming["total"] == 2.5
+    assert (games["2026-12-25"]["projected"], games["2026-12-26"]["projected"]) == (2.5, 3.0)   # tonight, later
+    assert this["total"] == 10.5 and coming["total"] == 3.0
 
 
 def test_defenseman_hurt_until_next_week(cards):
@@ -182,6 +182,12 @@ def test_defenseman_hurt_until_next_week(cards):
     assert coming["games"][0]["projected"] == 3.0           # back: his rate, not the hurt night's 0
     assert rows(out["log"]["2025-26"])[0]["fp"] == 4.0
     assert out["advanced"]["percentiles"] is None           # no advanced stats of his yet
+
+
+def test_later_nights_are_the_longer_term_rate():
+    word = playercard.coming(plan(), row(FORWARD), False)          # 2.5 tonight, 3.0 longer-term
+    assert playercard.night_projection(word, "2026-12-25", False)["projected"] == 2.5
+    assert playercard.night_projection(word, "2026-12-27", False)["projected"] == 3.0
 
 
 def test_goalie(cards):

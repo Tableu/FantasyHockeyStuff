@@ -3,7 +3,7 @@ opponent held this week, each day's slot, projection, game and points, for the a
 view -- the week's points by player, or one day as cards (each with his portrait: server.py adds photo).
 
     people(plans)                             {player id: {name, player, positions, team, side, goalie}}
-    view(dates, today, plans, lineups, boxes, workbench)
+    view(dates, today, plans, lineups, boxes, projection)
                                               {days: [{date, state, platform: {me, opp} points}],
                                                columns: {skater, goalie},
                                                players: [{..., days: {date:
@@ -11,12 +11,13 @@ view -- the week's points by player, or one day as cards (each with his portrait
 
 A day gone and today: the slots the platform kept (Matchups.day_lineup, both teams), the
 projection that day's own plan made. A day ahead: no lineup is set yet, so everyone with a game
-plays (IR apart; the user, 2026-10-30) -- your projection from plan A's workbench, your
-opponent's his points per game -- and the day's total is the plan's matchup projection (the roster as it stands, live.py). Points are the NHL
+plays (IR apart; the user, 2026-10-30), each at what his own page projects for that night
+(playercard.night_projection; the user, 2026-12-30), and the day's total is the plan's matchup projection (the roster as it stands, live.py). Points are the NHL
 box scores' in the league's scoring (games.Games.day); each day's box line comes along for the
 cards' stat tags, the Roster's columns (roster.columns_of).
 """
 
+import playercard
 import roster
 
 OUT_OF_LINEUP = ("BN", "IR")
@@ -48,14 +49,13 @@ def _plan_slots(plan: dict) -> tuple:
     return slots, lineup
 
 
-def view(dates: list, today: str, plans: dict, lineups: dict, boxes: dict, workbench: dict | None,
+def view(dates: list, today: str, plans: dict, lineups: dict, boxes: dict,
          projection: dict | None = None) -> dict:
     """`dates`: the week's days (ISO); `plans`: {date: that day's newest plan, today's for a day
     ahead without one, None}; `lineups`: {date: Matchups.day_lineup's answer or None} for days up
-    to today; `boxes`: {date: games.Games.day's players}; `workbench`: plan A's; `projection`: the
+    to today; `boxes`: {date: games.Games.day's players}; `projection`: the
     plan's matchup_projection (each side's nights)."""
     who = people(plans)
-    values = {int(k): p.get("values", {}) for k, p in ((workbench or {}).get("players") or {}).items()}
     today_slots = None
     players = {pid: {**p, "days": {}} for pid, p in who.items()}
     for date in dates:
@@ -81,24 +81,15 @@ def view(dates: list, today: str, plans: dict, lineups: dict, boxes: dict, workb
                 continue
             box = (boxes.get(date) or {}).get(pid) or {}
             game, line = box.get("game"), box.get("line")
-            if p["side"] == "me":
-                if own_plan and pid in mine_lineup:
-                    xpts, p_plays = mine_lineup[pid]["mean"], mine_lineup[pid]["p_plays"]
-                elif own_plan and pid in my_rows:
-                    r = my_rows[pid]
-                    p_plays = r.get("plays_tonight")
-                    xpts = round(r["per_game"] * p_plays, 2) if p_plays else None
-                else:
-                    xpts, p_plays = values.get(pid, {}).get(date), None
-            else:
-                r = opp_rows.get(pid)
-                if r is None:
-                    xpts, p_plays = None, None
-                elif own_plan:
-                    p_plays = r.get("plays_tonight")
-                    xpts = round(r["per_game"] * p_plays, 2) if p_plays else None
-                else:
-                    xpts, p_plays = (r["per_game"] if game else None), None
+            r = (my_rows if p["side"] == "me" else opp_rows).get(pid)
+            xpts = p_plays = None
+            if p["side"] == "me" and own_plan and pid in mine_lineup:
+                xpts, p_plays = mine_lineup[pid]["mean"], mine_lineup[pid]["p_plays"]
+            elif r is not None and own_plan:
+                p_plays = r.get("plays_tonight")
+                xpts = r["per_game"] if p_plays else None      # his P(plays) is in it already
+            elif r is not None and game:
+                xpts = playercard.night_projection(playercard.coming(plan, r, p["goalie"]), date, p["goalie"]).get("projected")
             slot = side_slots[pid]
             if state == "ahead" and slot != "IR":
                 slot = None                  # no lineup set yet: he plays if his team does
