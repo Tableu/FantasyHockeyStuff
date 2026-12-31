@@ -171,7 +171,7 @@ export function ScoreboardShape() {
 }
 
 const UNITS = [['Forwards · 5v5', 4], ['Defence · 5v5', 3], ['Special teams', 4]];
-export const LinesShape = () => html`<${Hold}><div class="bar late"><${Sh} w=${94} h=${34} /><${Sh} w=${130} h=${34} /></div>
+export const LinesShape = () => html`<${Hold}><div class="bar stick-bar late"><${Sh} w=${94} h=${34} /><${Sh} w=${130} h=${34} /></div>
   <table class="list fixed lines"><thead><tr><th scope="col" style="width: 44px">Unit</th><th scope="col">Players</th><th scope="col" class="n" style="width: 66px">Shared</th></tr></thead>
     ${UNITS.map(([title, n]) => html`<tbody><tr class="per"><td colspan="3">${title}</td></tr></tbody><tbody class="late">${times(n, (i) => html`<tr>
       <td class="unit"><${Sh} w=${16} /></td><td class="wrap"><${Sh} w=${nameW(i) + 90} /></td><td class="n"><${Sh} w=${30} /></td></tr>`)}</tbody>`)}</table></${Hold}>`;
@@ -184,7 +184,7 @@ export function GameShape({ view, fantasy, game }) {
   if (view === 'lines') return html`<${LinesShape} />`;
   if (view === 'box') {
     const heads = [...(fantasy ? ['FP'] : []), 'G', 'A', 'SOG', 'HIT', 'BLK', 'PIM', 'FOW', 'FO%', 'TOI', 'PP TOI', 'SH TOI'];
-    return html`<${Hold}><div class="bar late"><${Sh} w=${94} h=${34} /></div><div class="table-scroll"><table class="list skaters">
+    return html`<${Hold}><div class="bar stick-bar late"><${Sh} w=${94} h=${34} /></div><div class="table-scroll"><table class="list skaters">
       <thead><tr><th scope="col">Skater</th>${heads.map((h) => html`<${SortHead} id=${h} label=${h} cls="n" sort=${null} onSort=${still} />`)}</tr></thead>
       <tbody class="late">${times(18, (i) => html`<tr><th scope="row"><${Sh} w=${nameW(i)} /></th>${heads.map(() => html`<td class="n"><${Sh} w=${18} /></td>`)}</tr>`)}</tbody></table></div></${Hold}>`;
   }
@@ -246,7 +246,7 @@ export function PageShape({ wide, shown, tabs, overview, groups }) {
 export function TeamsShape({ view, views, league, beside, wide }) {
   const rows = (n, w, cells) => times(n, (i) => html`<tr><th scope="row"><span class="tt-team"><${ShLogo} /><${Sh} w=${w || nameW(i)} /></span></th>${cells}</tr>`);
   const numbers = (widths) => widths.map((w) => html`<td class="n"><${Sh} w=${w} /></td>`);
-  const bar = (...widths) => html`<div class="bar">${widths.map((w) => html`<${Sh} w=${w} h=${34} />`)}</div>`;
+  const bar = (...widths) => html`<div class="bar stick-bar">${widths.map((w) => html`<${Sh} w=${w} h=${34} />`)}</div>`;
   const key = html`<p class="tt-key"><${Sh} w=${200} /></p>`;
   const standings = html`${bar(212)}${times(beside ? 4 : 2, (k) => html`<table class="tt tt-standings"><thead><tr><th scope="col" class="tm">${['Atlantic', 'Metropolitan', 'Central', 'Pacific'][k]}</th><th scope="col" class="n">GP</th><th scope="col" class="n rec">Record</th>
     <th scope="col" class="n">Pts</th><th scope="col" class="n ten">L10</th><th scope="col" class="n strk">Strk</th></tr></thead><tbody class="late">${rows(8, 0, numbers([16, 52, 18, 38, 18]))}</tbody></table>`)}`;

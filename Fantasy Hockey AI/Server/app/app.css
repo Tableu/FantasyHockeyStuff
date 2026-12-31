@@ -601,7 +601,8 @@ table.roster .sep { border-left: 1px solid var(--rule-strong); }
 .float { border: 1px solid var(--chip-rule); border-radius: 10px; background: var(--ground-2); box-shadow: 0 6px 20px var(--float-shadow); overflow: clip; }
 /* The page they stand on: as wide as the window up to a cap, centred; never narrower than the numbers
    need (the screen then scrolls sideways, the names staying in sight). */
-.pt-page { box-sizing: border-box; min-width: 1100px; max-width: 1356px; margin: 0 auto; padding: 12px 12px 24px; display: flex; flex-direction: column; gap: 16px; }
+.pt-page { box-sizing: border-box; min-width: 1100px; max-width: 1356px; margin: 0 auto; padding: 2px 12px 24px; display: flex; flex-direction: column; gap: 16px; }
+.pt-page > :first-child { position: sticky; top: 0; z-index: 4; box-sizing: border-box; display: flex; align-items: center; height: 48px; margin: 0 -12px -12px; padding: 0 12px; background: var(--ground); }
 .pt-page .fa-row { gap: 10px; }
 .pt-page .fa-note { flex: none; font-size: 12.5px; }
 table.pt { width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 0; }
@@ -612,7 +613,7 @@ table.pt td.strong { font-weight: 600; }
 table.pt td.zero { color: var(--text-3); }
 table.pt tr > :last-child { padding-right: 14px; }
 table.pt tbody tr:last-child > * { border-bottom: 0; }
-table.pt thead th { position: sticky; top: 0; z-index: 2; height: 30px; background: var(--ground-3); color: var(--text-3); font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; }
+table.pt thead th { position: sticky; top: 48px; z-index: 2; height: 30px; background: var(--ground-3); color: var(--text-3); font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; }
 table.pt thead th.strong { color: var(--text); }
 table.pt thead .pt-f { width: 5.4%; }
 table.pt thead .pt-toi { width: 5.6%; }
@@ -682,6 +683,11 @@ table.roster tr.sub th.stick { z-index: 3; }
 table.cal thead th { position: sticky; top: 0; z-index: 2; }
 table.cal thead th.slot { z-index: 3; }
 table.list.skaters thead th:first-child { z-index: 3; }
+/* The buttons that choose what a long table holds stay at the top of what scrolls, its header right
+   under them (the user, 2026-12-31); keys and notes scroll away. */
+.stick-bar { position: sticky; top: 0; z-index: 4; box-sizing: border-box; height: 48px; background: var(--ground); }
+.stick-bar ~ table.list thead th { top: 48px; }
+.stick-bar + .table-scroll { max-height: calc(100% - 48px); }
 /* Plays: the All / Mine / Opponent and Filter bar stays at the top too, the table's header under it. */
 .plays-bar { position: sticky; top: 0; z-index: 3; box-sizing: border-box; height: 44px; background: var(--ground); border-bottom: 1px solid var(--rule); }
 table.list.plays thead th { top: 44px; }
@@ -862,7 +868,9 @@ table.h2h tr.bench-h button { display: flex; justify-content: space-between; ali
   .mu-page > .mu-side { min-width: 0; display: flex; flex-direction: column; gap: 16px; }
   .mu-main { order: 0; }
 }
-.mu-page .mu-span .day-list { left: 0; right: auto; }
+.mu-page .mu-span { position: sticky; top: 0; z-index: 4; box-sizing: border-box; height: 48px; margin: -8px 0; background: var(--ground); }
+.mu-page .mu-span .day-list { left: 0; right: auto; top: 40px; }
+.mu-page table.h2h thead th { top: 48px; }
 .mu-page .foot { margin: 0; padding: 0 2px; }
 .mu-page .week-score { padding: 14px 16px; border: 0; background: none; }
 .mu-page .ws-side .nm { font-size: 14px; }
@@ -1231,7 +1239,7 @@ table.pl-table tr.moved span { position: sticky; left: 0; padding-left: 12px; fo
 .game-pane .foot { margin: 0; padding: 0 16px 4px; }
 .game-pane .table-scroll, .game-pane table.list:not(.skaters), .feed.rail table.list { box-sizing: border-box; width: calc(100% - 32px); margin: 4px 16px 16px; border: 1px solid var(--chip-rule); border-radius: 10px; background: var(--ground-2); box-shadow: 0 6px 20px var(--float-shadow); }
 .feed.rail table.list { width: calc(100% - 24px); margin: 4px 12px 12px; }
-.game-pane .table-scroll { max-height: calc(100% - 20px); }
+.game-pane .table-scroll { max-height: calc(100% - 68px); }
 .game-pane table.list, .feed.rail table.list { border-collapse: separate; border-spacing: 0; }
 .game-pane table.list:not(.skaters), .feed.rail table.list { overflow: clip; }
 .game-pane table.list tbody:last-child tr:last-child > *, .feed.rail table.list tbody tr:last-child > * { border-bottom: 0; }
@@ -1257,6 +1265,7 @@ table.pl-table tr.moved span { position: sticky; left: 0; padding-left: 12px; fo
    sticks to its top. */
 @container (min-width: 540px) {
   :is(.game-pane, .tm-inner) .table-scroll { max-height: none; overflow: clip; }
+  :is(.game-pane, .tm-inner) .table-scroll thead th { top: 48px; }
 }
 /* A game's Summary with room for it: the goals and the stats side by side, a box each. */
 @container (min-width: 760px) {
@@ -1345,7 +1354,7 @@ table.pl-table.games tr.open { cursor: pointer; }
 .tm-back button { height: 32px; display: flex; align-items: center; gap: 4px; padding: 0 8px 0 0; border: 0; background: none; color: var(--you); font-size: 13px; font-weight: 600; cursor: pointer; }
 .pl-page.wide .tm-inner { container-type: inline-size; display: flex; flex-direction: column; min-height: 0; max-height: 100%; overflow: hidden; }
 /* A game opened here fills the box: its tables on the box's ground, no boxes of their own. */
-.tm-inner table.list.skaters tbody tr:not([class*="tint"]) th:first-child, .tm-inner .plays-bar { background: var(--ground-2); }
+.tm-inner table.list.skaters tbody tr:not([class*="tint"]) th:first-child, .tm-inner .plays-bar, .tm-inner .stick-bar { background: var(--ground-2); }
 .tm-inner table.list tr.per td { background: var(--ground-3); }
 .tm-inner table.list tbody > tr > * { height: 34px; }
 .tm-inner .sum-cols > div:not(:empty) { margin: 0; border: 0; background: none; box-shadow: none; }
@@ -1450,7 +1459,9 @@ table.tt-stats thead .n { letter-spacing: 0; text-transform: none; }
 .tt-cols { display: grid; grid-template-columns: clamp(440px, 27vw, 500px) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); height: 100%; }
 .hold:has(> .tt-cols) { height: 100%; }
 .tt-left, .tt-right { min-height: 0; overflow-y: auto; }
-.tt-left table.tt thead th { top: 0; }
+.tt-top ~ .stick-bar { top: 45px; }
+.tt-top ~ table.tt thead th { top: 93px; }
+.tt-left table.tt thead th { top: 48px; }
 .tt-tight .seg button { padding: 0 9px; white-space: nowrap; }
 .app.wide table.tt-week .tm { width: 23%; }
 .app.wide table.tt-week .day { width: 8.8%; }
@@ -1523,7 +1534,9 @@ table.np-table td.np-by:not(.hi):not(.lo):not(.hot):not(.cold) { color: var(--te
 .np-side.hot, .np-v.hot { color: var(--hot); }
 .np-side.cold, .np-v.cold { color: var(--cold); }
 .app.wide .np-search label { max-width: 420px; }
-.app.wide .np-bar { justify-content: flex-start; gap: 16px; }
+.app.wide .np-bar { position: sticky; top: 101px; z-index: 4; box-sizing: border-box; height: 48px; justify-content: flex-start; gap: 16px; background: var(--ground); }
+.app.wide table.np-table thead th { top: 149px; }
+.app.wide table.np-full thead tr:not(.np-bands) th { top: 175px; }
 .app.wide .np-cards { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; padding: 2px 12px 24px; }
 .app.wide .np-card { border-color: var(--chip-rule); border-radius: 10px; box-shadow: 0 6px 20px var(--float-shadow); }
 .app.wide .np-card .np-row { height: 44px; }

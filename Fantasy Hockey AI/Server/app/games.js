@@ -517,7 +517,7 @@ function Box({ game, league }) {
   const goalies = team.players.filter((p) => p.position === 'G' && toiSeconds(p.toi) > 0);
   const tap = (key) => setSort(sort.key === key ? { key, desc: !sort.desc } : { key, desc: true });
   return html`
-    <div class="bar">
+    <div class="bar stick-bar">
       <${Switch} label="Team" options=${['away', 'home'].map((s) => [s, game[s].abbrev])} value=${side} onPick=${setSide} />
       ${fantasy && html`<span class="meta"><span class="you">■</span> You <span class="opp">■</span> Opp</span>`}
     </div>
@@ -624,7 +624,7 @@ function Lines({ gameId, league, live, fantasy }) {
     <td class=${`wrap ${u.thin ? 'dim' : ''}`}>${names(u.players, sep)}</td>
     <td class="n">${mmss(u.shared)}</td></tr>`;
   return html`
-    <div class="bar">
+    <div class="bar stick-bar">
       <${Switch} label="Team" options=${data.teams.map((x, i) => [i, x.team])} value=${team} onPick=${setTeam} />
       <${Switch} label="Window" options=${[['recent', 'Last 10m'], ['game', 'Game']]} value=${win} onPick=${setWin} />
     </div>

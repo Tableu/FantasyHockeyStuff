@@ -72,7 +72,7 @@ function Week({ data, wide, which, setWhich, group, setGroup, sort, setSort }) {
     return html`<td title=${title}><span class=${`tt-game ${tone} ${date < data.today ? 'gone' : ''}`}>${g.home ? '' : '@'}${g.opp}</span></td>`;
   };
   return html`
-    <div class="bar">
+    <div class="bar stick-bar">
       <${Switch} label="Week" options=${[[0, 'This week'], [1, 'Next week']]} value=${which} onPick=${setWhich} />
       ${data.average && html`<${Switch} label="Easy or hard for" options=${GROUPS.map(([id, name]) => [id, wide ? name[0].toUpperCase() + name.slice(1) : id, wide ? undefined : name])} value=${group} onPick=${setGroup} />`}
     </div>
@@ -114,7 +114,7 @@ function Standings({ data, split, setSplit }) {
   const placed = data.teams.filter((t) => t.standing);
   if (!placed.length) return html`<p class="empty">No standings yet this season.</p>`;
   return html`
-    <div class="bar"><${Switch} label="Standings by" options=${SPLITS} value=${split} onPick=${setSplit} /></div>
+    <div class="bar stick-bar"><${Switch} label="Standings by" options=${SPLITS} value=${split} onPick=${setSplit} /></div>
     ${tables(placed, split).map(([title, teams, line]) => html`<table class="tt tt-standings">
       <thead><tr><th scope="col" class="tm">${title}</th><th scope="col" class="n" title="Games played">GP</th><th scope="col" class="n rec" title="Wins, losses, overtime losses">Record</th>
         <th scope="col" class="n" title="Points">Pts</th><th scope="col" class="n ten" title="The last ten games">L10</th><th scope="col" class="n strk" title="Streak">Strk</th></tr></thead>
@@ -144,7 +144,7 @@ function Stats({ data, stats: name, span, sort, change }) {
   const luck = name === 'Luck';
   const tap = (key) => change({ statSort: { key, desc: by.key === key ? !by.desc : true } });
   return html`
-    <div class="bar tt-tight"><${Switch} label="Stats" options=${STAT_GROUPS.map(([id]) => [id, id])} value=${name} onPick=${(stats) => change({ stats, statSort: null })} />
+    <div class="bar stick-bar tt-tight"><${Switch} label="Stats" options=${STAT_GROUPS.map(([id]) => [id, id])} value=${name} onPick=${(stats) => change({ stats, statSort: null })} />
       <${Switch} label="Games counted" options=${SPANS} value=${span} onPick=${(to) => change({ span: to })} /></div>
     <p class="tt-key">${luck ? html`<span class="hot">Orange: running hot</span><span class="cold">Blue: running cold</span><span class="dim">Both tend to even out</span>` : html`<span class="hi">Green: the best 11</span><span class="lo">Red: the worst 11</span>`}</p>
     ${!keys.length ? html`<p class="empty">No team stats yet this season.</p>` : html`<table class="tt tt-stats">
@@ -168,7 +168,7 @@ function Opponents({ data, group, setGroup }) {
     next: t.games.filter((g) => g.date > data.today).slice(0, 2) })).sort((a, b) => a.place - b.place || a.team.localeCompare(b.team));
   const low = Math.min(...rows.map((r) => r.value)), high = Math.max(...rows.map((r) => r.value));
   return html`
-    <div class="bar"><${Switch} label="Points allowed to" options=${GROUPS.map(([id, name]) => [id, name[0].toUpperCase() + name.slice(1)])} value=${group} onPick=${setGroup} /></div>
+    <div class="bar stick-bar"><${Switch} label="Points allowed to" options=${GROUPS.map(([id, name]) => [id, name[0].toUpperCase() + name.slice(1)])} value=${group} onPick=${setGroup} /></div>
     <p class="tt-key"><span class="dim">${group === 'G' ? 'Fantasy points an opposing goalie scores a start.' : `Fantasy points opposing ${who} score a game, all together.`}
       ${data.average && data.average[group] !== undefined ? ` Average ${data.average[group].toFixed(1)}.` : ''}</span></p>
     ${!rows.length ? html`<p class="empty">No games to count yet this season.</p>` : html`<ol class="tt-face">${rows.map((r) => {
