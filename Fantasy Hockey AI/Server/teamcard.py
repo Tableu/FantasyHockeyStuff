@@ -29,6 +29,7 @@ import pyodbc
 import corelayer  # noqa: F401 -- Core/ on sys.path
 import paths
 import roster
+from games import lineup_calc
 from playercard import KEEP_S, DatabaseDown, holders, plain, points, season_name, season_start, table
 
 LAST_GAMES = 10
@@ -145,6 +146,7 @@ class Teams:
                 return None
             last = ask(LAST_GAME_SQL, team_id, team_id, start)
             lineup = ask(LINEUP_SQL, last[0]["game_id"], team_id) if last else []
+            on_ice = ice_time(ask, last[0], team_id) if last else {}
             people = {p["id"]: p for p in ask(ROSTER_SQL, team_id)}
             # The roster table can miss a player (a call-up, an id new this week): one in the last
             # lineup is on the team unless he has been signed elsewhere since.
@@ -175,7 +177,7 @@ class Teams:
                 for g in schedule if team_id in (g["home_id"], g["away_id"])]
         return {"abbrev": abbreviation, "season": season, "teams": teams, "ids": ids, "log": log, "schedule": ours,
                 "people": people, "skaters": self._skaters(box, season), "goalies": self._goalies(people, season),
-                "lines": self._lines(lineup, last[0], teams, team_id, season) if last else None}
+                "lines": self._lines(lineup, last[0], teams, team_id, season, on_ice) if last else None}
 
     def _log(self, season: str, ids: set) -> list:
         """The team's games, newest first, each with what it gave up (the opponent's row)."""
@@ -236,10 +238,11 @@ class Teams:
             out[i] = line
         return out
 
-    def _lines(self, lineup: list, last: dict, teams: dict, team_id: int, season: str) -> dict:
+    def _lines(self, lineup: list, last: dict, teams: dict, team_id: int, season: str, on_ice: dict) -> dict:
         """The last game's lines by even-strength units, `others` (dressed in none of them: a 13th
         forward's shifts, a seventh defenseman, one hurt early), its power plays with their share of
-        the time, and who started the last games in goal. Players by id."""
+        the time, and who started the last games in goal. Players by id. `toi`: each one's seconds at 5v5
+        and on the power play in that game (ice_time), {} without shifts."""
         order = lambda p: (SIDES.get(p["position"], 3), p["name"])
         units = lambda key, numbers: [u for u in ([p["id"] for p in sorted((p for p in lineup if p[key] == n), key=order)] for n in numbers) if u]
         power = power_units(lineup)
@@ -247,7 +250,7 @@ class Teams:
         recent = [g["starter_id"] for g in self._log(season, {team_id})[:LAST_GAMES] if g["starter_id"]]
         return {"date": plain(last["date"])[:10], "home": last["home_id"] == team_id,
                 "opp": teams.get(last["away_id"] if last["home_id"] == team_id else last["home_id"]),
-                "forwards": units("line", (1, 2, 3, 4)), "pairs": units("pair", (1, 2, 3)),
+                "forwards": units("line", (1, 2, 3, 4)), "pairs": units("pair", (1, 2, 3)), "toi": on_ice,
                 "others": [p["id"] for p in sorted(lineup, key=order) if p["line"] is None and p["pair"] is None and p["position"] != "G"],
                 "power_plays": [{"players": [p["id"] for p in sorted(unit, key=lambda p: -(p["pp_seconds"] or 0))],
                                  "share": round(100 * s / sum(seconds))} for unit, s in zip(power, seconds) if unit and sum(seconds)],
@@ -381,6 +384,34 @@ def asked(cursor, sql: str, *params) -> list:
     return [dict(zip(names, row)) for row in cursor.fetchall()]
 
 
+def ice_time(ask, game: dict, team_id: int) -> dict:
+    """{player id: [seconds at 5v5, on the power play]} for the team's skaters in a game, by who is on the
+    ice, as the game's own box score and Lines count them (games.compute_lines): the stored lineups' go
+    on past a penalty's end to the next play, a minute at times. {} for a game without shifts."""
+    shifts = [s for s in ask(SHIFTS_SQL, game["game_id"]) if s["period"] != lineup_calc.SHOOTOUT_PERIOD]
+    total = max((s["period"] for s in shifts), default=0) * lineup_calc.PERIOD_SECONDS
+    sides = {t: [set() for _ in range(total)] for t in (game["home_id"], game["away_id"])}
+    goalies = {s["id"] for s in shifts if s["position"] == "G"}
+    for s in shifts:
+        start = (s["period"] - 1) * lineup_calc.PERIOD_SECONDS
+        for second in range(start + s["start_s"], min(start + s["end_s"], total)):
+            sides[s["team_id"]][second].add(s["id"])
+    out = {s["id"]: [0, 0] for s in shifts if s["team_id"] == team_id and s["id"] not in goalies}
+    other = next(t for t in sides if t != team_id)
+    for us, them in zip(sides[team_id], sides[other]):
+        ours, theirs = us - goalies, them - goalies
+        kind = None
+        if them & goalies:              # their goalie in: a sixth attacker is no power play
+            if len(ours) >= 5 and len(theirs) >= 5 and us & goalies:
+                kind = 0
+            elif len(theirs) <= 4 and len(ours) > len(theirs):
+                kind = 1
+        if kind is not None:
+            for p in ours:
+                out[p][kind] += 1
+    return out
+
+
 def power_units(lineup: list) -> list:
     """The game's two power-play units. The stored ones group players by time together, which now and
     then cuts five in two (3 and 2, the real second unit left out): then the five most used on the
@@ -411,6 +442,11 @@ LINEUP_SQL = """
            l.DefensePair AS pair, l.PowerPlayUnit AS pp_unit, l.PPSeconds AS pp_seconds
     FROM Lineups.GameLineups l JOIN Reference.Players p ON p.PlayerID = l.PlayerID
     WHERE l.GameID = ? AND l.TeamID = ? AND l.Dressed = 1"""
+
+SHIFTS_SQL = """
+    SELECT s.PlayerID AS id, s.TeamID AS team_id, p.PositionCode AS position, s.PeriodNumber AS period,
+           s.ShiftStartSeconds AS start_s, s.ShiftEndSeconds AS end_s
+    FROM Game.Shifts s JOIN Reference.Players p ON p.PlayerID = s.PlayerID WHERE s.GameID = ?"""
 
 ROSTER_SQL = """
     SELECT DISTINCT h.PlayerID AS id, p.FullName AS name, p.PositionCode AS position

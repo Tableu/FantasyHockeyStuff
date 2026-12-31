@@ -117,10 +117,10 @@ export function displayNames(people, style) {
 }
 
 // A player in a line, pair or power play: name and tag, then the number the screen is about and his
-// owner (neither without a league).
-export function PlayerCard({ id, name, title, status, value, owner, waivers }) {
+// owner (neither without a league); `time`: his ice time, at the right of the number.
+export function PlayerCard({ id, name, title, status, value, time, timeTitle, owner, waivers }) {
   return html`<div class="pcard"><${PlayerName} id=${id} name=${name} status=${status} title=${title} />
-    ${value !== undefined && html`<span class="pcard-v">${value}</span>`}
+    ${(value !== undefined || time !== undefined) && html`<span class="pcard-v"><span>${value}</span><span title=${timeTitle}>${time}</span></span>`}
     ${owner && html`<${Owner} owner=${owner} waivers=${waivers} />`}</div>`;
 }
 

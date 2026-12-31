@@ -44,6 +44,11 @@ class Cursor:
             rows = [person(CENTER, **{**unit, "line": 1, "pp_unit": 1, "pp_seconds": 90}), person(WING, **{**unit, "line": 1, "pp_unit": 1, "pp_seconds": 60}),
                     person(CALLUP, **{**unit, "line": 1, "pp_unit": 2, "pp_seconds": 50}), person(MOVED, **{**unit, "pair": 1}),
                     person(DEFENSE, **{**unit, "pair": 1}), person(IDLE, **unit), person(GOALIE, **unit)]
+        elif "FROM Game.Shifts" in sql:
+            shift = lambda i, team, start, end, position="C": {"id": i, "team_id": team, "position": position, "period": 1, "start_s": start, "end_s": end}
+            rows = [shift(CENTER, UTA, 0, 60), shift(WING, UTA, 10, 60), shift(CALLUP, UTA, 0, 50), shift(DEFENSE, UTA, 0, 300), shift(MOVED, UTA, 0, 200),
+                    shift(IDLE, UTA, 60, 300), shift(20, UTA, 60, 300), shift(21, UTA, 60, 300), shift(GOALIE, UTA, 0, 300, "G"), shift(90, MTL, 0, 300, "G")]
+            rows += [shift(i, MTL, 0, 300) for i in range(91, 95)] + [shift(95, MTL, 0, 30), shift(95, MTL, 120, 300)]      # a man short from 0:30 to 2:00
         elif "PlayerTeamHistory" in sql:
             rows = [person(i) for i in (CENTER, WING, DEFENSE, GOALIE, HURT, IDLE)]
         elif "Stats.PlayerGameStats" in sql:
@@ -166,6 +171,8 @@ def test_players(pages):
 def test_lines(pages):
     lines = page(pages)["lines"]
     assert lines["forwards"][0] == [WING, CENTER, CALLUP] and lines["pairs"][0] == [DEFENSE, MOVED]
+    # At 5v5 from 0:10 to 0:30 and 2:00 to 3:20 (0:00 to 0:10 is four men); a man up from 0:30 to 2:00, less 0:50 to 1:00 with four of ours.
+    assert lines["toi"][CENTER] == [20, 20] and lines["toi"][MOVED] == [100, 80] and GOALIE not in lines["toi"]
     assert len(lines["forwards"]) == 1 and lines["others"] == [IDLE]            # no empty lines; no one dressed is lost
     assert lines["power_plays"] == [{"players": [CENTER, WING], "share": 75}, {"players": [CALLUP], "share": 25}]
     assert lines["goalies"] == [{"id": GOALIE, "starts": 2}] and lines["opp"] == "MTL" and lines["home"] is False

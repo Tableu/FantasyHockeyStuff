@@ -150,21 +150,24 @@ function Lines({ data, wide }) {
   const goalies = Object.fromEntries(rowsOf(data.goalies).map((r) => [r.id, r]));
   const dressed = Object.entries(lines.names);
   const last = displayNames(dressed, 'last'), full = lines.names;
-  const card = (id, names) => {
-    const r = skaters[id], owner = data.owners && data.owners[id];
+  // `kind`: which of his times that game stands at the card's right: 0 at 5v5, 1 on the power play
+  // (none in an answer from before them, or a game without shifts).
+  const timed = lines.toi && Object.keys(lines.toi).length > 0;
+  const card = (id, names, kind) => {
+    const r = skaters[id], owner = data.owners && data.owners[id], ice = timed && lines.toi[id];
     return html`<${PlayerCard} id=${id} name=${names[id]} title=${full[id]} status=${r && r.status}
-      value=${data.scoring ? f2(r && r.fp_per_game) : undefined} owner=${owner} waivers=${owner && owner.waivers} />`;
+      value=${data.scoring ? f2(r && r.fp_per_game) : undefined} time=${ice ? mmss(ice[kind]) : undefined} timeTitle=${kind ? 'Power-play time that game' : 'Time at 5v5 that game'} owner=${owner} waivers=${owner && owner.waivers} />`;
   };
-  const units = (list, across, names) => list.map((u) => html`<div class="tm-unit" style=${`grid-template-columns: repeat(${across}, minmax(0, 1fr))`}>${u.map((id) => card(id, names))}</div>`);
+  const units = (list, across, names, kind) => list.map((u) => html`<div class="tm-unit" style=${`grid-template-columns: repeat(${across}, minmax(0, 1fr))`}>${u.map((id) => card(id, names, kind))}</div>`);
   const nameOf = (id) => (goalies[id] ? goalies[id].name : full[id] || '');
   return html`<section class="pl-card tm-lines" aria-label="Lines">
-    <h2 class="sh-sec"><b>Last game · ${monthDay(lines.date)} ${lines.home ? 'vs ' : '@'}<${TeamLink} abbr=${lines.opp} /></b>${data.scoring && html`<span>FP per game under each name</span>`}</h2>
+    <h2 class="sh-sec"><b>Last game · ${monthDay(lines.date)} ${lines.home ? 'vs ' : '@'}<${TeamLink} abbr=${lines.opp} /></b>${data.scoring && html`<span>${timed ? 'FP per game · ice time' : 'FP per game under each name'}</span>`}</h2>
     <div class="tm-two"><div>
-      <h3 class="sh-sec">Forward lines</h3>${units(lines.forwards, 3, last)}
-      <h3 class="sh-sec">Defense pairs</h3>${units(lines.pairs, 2, full)}
-      ${lines.others.length > 0 && html`<h3 class="sh-sec">Also dressed<span>in no line or pair that game</span></h3>${units([lines.others], 3, last)}`}
+      <h3 class="sh-sec">Forward lines${timed && html`<span>5v5 time</span>`}</h3>${units(lines.forwards, 3, last, 0)}
+      <h3 class="sh-sec">Defense pairs${timed && html`<span>5v5 time</span>`}</h3>${units(lines.pairs, 2, full, 0)}
+      ${lines.others.length > 0 && html`<h3 class="sh-sec">Also dressed<span>in no line or pair that game</span></h3>${units([lines.others], 3, last, 0)}`}
     </div><div>
-      ${lines.power_plays.map((p, i) => html`<h3 class="sh-sec">Power play ${i + 1}<span>${p.share}% of the time that game</span></h3>${units([p.players], 3, last)}`)}
+      ${lines.power_plays.map((p, i) => html`<h3 class="sh-sec">Power play ${i + 1}<span>${timed ? 'PP time · ' : ''}${p.share}% of the ${timed ? 'team’s' : 'time that game'}</span></h3>${units([p.players], 3, last, 1)}`)}
       ${lines.goalies.length > 0 && html`<h3 class="sh-sec">Goalies<span>starts in the last ${lines.goalie_games} games</span></h3>
         ${lines.goalies.map(({ id, starts }) => {
           const g = goalies[id], owner = data.owners && data.owners[id];
