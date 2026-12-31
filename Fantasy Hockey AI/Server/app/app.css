@@ -924,7 +924,7 @@ table.h2h tr.bench-h button { display: flex; justify-content: space-between; ali
 .plan-page .pchip[aria-pressed="true"] { border-color: var(--text); }
 .plan-page .plan-chips .btn.use { height: 44px; padding: 0 16px; }
 table.pcal { width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 0; }
-table.pcal th, table.pcal td { box-sizing: border-box; height: 40px; padding: 0; border-top: 1px solid var(--rule); white-space: nowrap; }
+table.pcal th, table.pcal td { box-sizing: border-box; height: 44px; padding: 0; border-top: 1px solid var(--rule); white-space: nowrap; }
 table.pcal tr.sep > * { border-top-color: var(--rule-strong); }
 table.pcal thead th { position: sticky; top: -12px; z-index: 2; height: 46px; padding: 0 12px 0 14px; border-top: 0; background: var(--ground-3); text-align: left; }
 table.pcal .slot, table.pcal thead .slot { width: 52px; padding: 0; background: var(--ground-3); color: var(--text-3); font-size: 11.5px; font-weight: 600; text-align: center; }
@@ -933,7 +933,7 @@ table.pcal .t .mono { font-size: 12px; font-weight: 500; color: var(--text-2); }
 table.pcal .o { display: block; font-size: 11px; font-weight: 500; color: var(--text-3); }
 table.pcal .o.some { color: var(--open-text); }
 .pc-box { container-type: inline-size; padding: 1px 4px; }
-.pc { box-sizing: border-box; display: flex; align-items: center; gap: 8px; width: 100%; height: 36px; padding: 0 9px 0 5px; border: 1px solid transparent; border-radius: 5px; background: transparent; color: var(--text); text-align: left; }
+.pc { box-sizing: border-box; display: flex; align-items: center; gap: 8px; width: 100%; height: 40px; padding: 0 9px 0 3px; border: 1px solid transparent; border-radius: 5px; background: transparent; color: var(--text); text-align: left; }
 button.pc { cursor: pointer; }
 .pc-who { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.2; }
 .pc-name { display: flex; align-items: center; gap: 5px; min-width: 0; font-size: 13.5px; font-weight: 600; }
@@ -945,22 +945,20 @@ button.pc { cursor: pointer; }
 .pc.rental .pc-name, .pc.ghost .pc-name, .pc.rental .pc-pts, .pc.ghost .pc-pts, .pc.rental .pc-sub, .pc.ghost .pc-sub { color: var(--you-2); }
 .pc.open { background: var(--open-soft); color: var(--open-text); font-size: 13px; font-weight: 600; }
 .pc.sum { color: var(--text-2); font-size: 12.5px; }
-.pc .plus { flex: none; width: 28px; text-align: center; font-size: 18px; line-height: 1; }
+.pc .plus { flex: none; width: 36px; text-align: center; font-size: 18px; line-height: 1; }
 .pc.sum .plus { font-size: 11px; }
 .pc.idle .pc-name, .pc.idle .pc-pts { color: var(--text-3); }
 .pc.idle .pc-pts { font-family: var(--sans); font-size: 11.5px; }
 .pc.chosen { box-shadow: 0 0 0 2px var(--you); }
 @media (hover: hover) { button.pc:not(:disabled):hover { background: var(--ground-3); } button.pc.open:not(:disabled):hover { background: var(--open-bg); } }
-/* A narrow night: smaller, then without his photo. */
+/* A narrow night: closer together, then without his photo. */
 @container (max-width: 180px) {
-  .pc { gap: 6px; padding: 0 6px 0 3px; }
-  .pc .photo { width: 24px !important; height: 24px !important; }
-  .pc .plus { width: 24px; }
-  .pc-name { font-size: 13px; }
+  .pc { gap: 5px; padding: 0 5px 0 2px; }
+  .pc-name { font-size: 12.5px; }
   .pc-pts { font-size: 12px; }
   .pc-plan { display: none; }
 }
-@container (max-width: 150px) {
+@container (max-width: 156px) {
   .pc { gap: 4px; padding-left: 5px; }
   .pc .photo { display: none; }
   .pc .plus { width: 12px; font-size: 15px; }

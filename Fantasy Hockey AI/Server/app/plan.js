@@ -355,7 +355,7 @@ export function Plan({ league, version, wide }) {
     return html`<td><div class="pc-box"><button type="button" class=${`pc ${take ? 'ghost' : c.rental ? 'rental' : ''}${extra}`} disabled=${busy} title=${`${c.player}: ${what}`}
       aria-label=${`${dayTitle(n.day)} ${slot}: ${c.player}, ${what}`}
       onClick=${() => (take ? tryEdit({ action: 'take', label: shown, index: ghostIndex[c.player_id] }) : setSheet({ day: n.day, slot, row, occupant: c }))}>
-      <${Photo} src=${f.photo} name=${c.player} size=${28} />
+      <${Photo} src=${f.photo} name=${c.player} size=${36} />
       <span class="pc-who"><span class="pc-name"><span>${short(c.player)}</span><${InjuryTag} status=${c.status} /></span>
         <span class="pc-sub">${[posLabel(f.positions), teamOf(c.player)].filter(Boolean).join(' · ')}${take && html`<span class="pc-plan"> · plan ${shown}</span>`}</span></span>
       <span class="pc-pts">${pts}</span></button></div></td>`;

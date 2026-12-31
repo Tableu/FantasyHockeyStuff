@@ -94,7 +94,7 @@ export function PlanShape({ wide }) {
       <tbody><tr><th scope="row" class="slot picks-h">Picks</th>${times(left, () => html`<td class="day picks"></td>`)}</tr></tbody>
       <tbody class="late">${times(15, () => html`<tr><th scope="row" class="slot"><${Sh} w=${16} /></th>${times(left, night)}</tr>`)}</tbody></table></div>`;
   if (!wide) return html`<${Hold} cls="col plan-col">${table}</${Hold}>`;
-  const cell = (i) => html`<td><div class="pc-box"><div class="pc"><${ShPhoto} size=${28} /><span class="pc-who"><span class="pc-name"><${Sh} w=${nameW(i) - 20} /></span><span class="pc-sub"><${Sh} w=${44} /></span></span><span class="pc-pts"><${Sh} w=${26} /></span></div></div></td>`;
+  const cell = (i) => html`<td><div class="pc-box"><div class="pc"><${ShPhoto} size=${36} /><span class="pc-who"><span class="pc-name"><${Sh} w=${nameW(i) - 20} /></span><span class="pc-sub"><${Sh} w=${44} /></span></span><span class="pc-pts"><${Sh} w=${26} /></span></div></div></td>`;
   const who = (i) => html`<span class="np-who big"><${ShPhoto} size=${36} /><span class="np-id"><span class="np-name"><${Sh} w=${nameW(i)} /></span><span class="np-sub"><${Sh} w=${96} /></span></span></span>`;
   return html`<${Hold} cls="plan-page"><div class="plan-main">
       <div class="plan-top late"><${Sh} w=${128} h=${32} /><span class="note"><${Sh} w=${220} /></span></div>
