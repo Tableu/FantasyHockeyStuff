@@ -108,26 +108,38 @@ const pair = (i) => {
   };
   return html`<tr>${side(false)}<td class="pos-col"></td>${side(true)}</tr>`;
 };
-export const HeadToHeadShape = () => html`<${Hold}><table class="h2h"><thead><tr>
+// A PC's: the players in a box, two lines each.
+const widePair = (i) => {
+  const side = (right) => html`<td><div class=${`mu-cell ${right ? 'right' : ''}`}><div class="mu-who"><span class=${`np-who big ${right ? 'right' : ''}`}><${ShPhoto} size=${36} />
+    <span class="np-id"><span class="np-name"><${Sh} w=${nameW(i + (right ? 2 : 0))} /></span><span class="np-sub"><${Sh} w=${110} /></span></span></span></div><span class="pts"><${Sh} w=${38} /></span></div></td>`;
+  return html`<tr>${side(false)}<td class="pos-col"></td>${side(true)}</tr>`;
+};
+export const HeadToHeadShape = ({ wide }) => html`<${Hold} cls=${wide ? 'float mu-table' : ''}><table class="h2h"><thead><tr>
     <th scope="col" class="you"><div class="hd"><span>You</span></div></th><th scope="col" class="pos-col"></th><th scope="col" class="opp"><div class="hd"><span></span><span>Opp</span></div></th></tr></thead>
-  <tbody class="grp late">${times(10, pair)}</tbody></table></${Hold}>`;
+  <tbody class="grp late">${times(wide ? 12 : 10, wide ? widePair : pair)}</tbody></table></${Hold}>`;
 
-export function MatchupShape({ view }) {
+export function MatchupShape({ view, wide }) {
   const side = (right) => html`<div class=${`ws-side ${right ? 'right' : ''}`}><span class="nm"><${Sh} w=${120} /></span><span class="pts mono"><${Sh} w=${108} h=${24} /></span><span class="proj mono"><${Sh} w=${74} /></span></div>`;
   const small = (n, w) => times(n, () => html`<td class="n"><${Sh} w=${w} /></td>`);
-  return html`<${Hold}>
-    <section class="week-score"><div class="late"><div class="ws-top"><span><${Sh} w=${170} /></span><span><${Sh} w=${56} /></span></div>
+  const score = html`<section class="week-score"><div class="late"><div class="ws-top"><span><${Sh} w=${170} /></span><span><${Sh} w=${56} /></span></div>
       <div class="ws-grid">${side(false)}<span class="vs">vs</span>${side(true)}</div>
-      <div class="ws-win"><${Sh} w="100%" h=${8} /><div class="ws-foot"><span><${Sh} w=${64} /></span><span><${Sh} w=${150} /></span></div></div></div></section>
+      <div class="ws-win"><${Sh} w="100%" h=${8} /><div class="ws-foot"><span><${Sh} w=${64} /></span><span><${Sh} w=${150} /></span></div></div></div></section>`;
+  const span = html`<div class="mu-span"><${Toggle} on=${false} onFlip=${still}>Week</${Toggle}><${DayShape} /></div>`;
+  const days = html`<table class="list fixed byday"><thead><tr><th scope="col">Day</th><th scope="col" class="n you">You</th><th scope="col" class="n opp">Opp</th>
+        <th scope="col" class="n" style="width: 58px">+/−</th><th scope="col" class="n" style=${`width: ${wide ? 88 : 74}px`}>Running</th></tr></thead>
+        <tbody class="late">${times(7, () => html`<tr><td><${Sh} w=${62} /></td>${small(4, 38)}</tr>`)}</tbody></table>`;
+  const league = html`<h2 class="sh-sec">League this week</h2><table class="list fixed"><thead><tr><th scope="col" style=${`width: ${wide ? 48 : 40}px`}>#</th><th scope="col">Team</th><th scope="col" class="n" style=${`width: ${wide ? 88 : 64}px`}>Pts</th></tr></thead>
+        <tbody class="late">${times(12, (i) => html`<tr><td class="n"></td><td><${Sh} w=${nameW(i) + 24} /></td>${small(1, 40)}</tr>`)}</tbody></table>`;
+  if (wide) {
+    return html`<${Hold} cls="mu-page"><div class="mu-main">${span}<${HeadToHeadShape} wide /></div>
+      <div class="mu-side"><div class="float mu-score">${score}</div><div class="float mu-days">${days}</div><div class="float mu-league">${league}</div></div></${Hold}>`;
+  }
+  return html`<${Hold}>${score}
     <div class="mu-bar"><${Switch} label="View" options=${[['overview', 'Overview'], ['players', 'Players']]} value=${view} onPick=${still} />
-      ${view === 'players' && html`<div class="mu-span"><${Toggle} on=${false} onFlip=${still}>Week</${Toggle}><${DayShape} /></div>`}</div>
-    ${view === 'players' ? html`<${HeadToHeadShape} />` : html`<div class="two-col"><div class="two-main">
+      ${view === 'players' && span}</div>
+    ${view === 'players' ? html`<${HeadToHeadShape} />` : html`<div class="mu-over">
       <h2 class="sh-sec">Tonight</h2><div class="tonight late">${times(2, () => html`<div><span class="k"><${Sh} w=${80} /></span><span class="v mono"><${Sh} w=${110} h=${17} /></span><span class="c"><${Sh} w=${140} /></span></div>`)}</div>
-      <h2 class="sh-sec">Week by day</h2><table class="list fixed byday"><thead><tr><th scope="col">Day</th><th scope="col" class="n you">You</th><th scope="col" class="n opp">Opp</th>
-        <th scope="col" class="n" style="width: 58px">+/−</th><th scope="col" class="n" style="width: 74px">Running</th></tr></thead>
-        <tbody class="late">${times(7, () => html`<tr><td><${Sh} w=${62} /></td>${small(4, 38)}</tr>`)}</tbody></table></div>
-      <aside class="two-side"><h2 class="sh-sec">League this week</h2><table class="list fixed"><thead><tr><th scope="col" style="width: 40px">#</th><th scope="col">Team</th><th scope="col" class="n" style="width: 64px">Pts</th></tr></thead>
-        <tbody class="late">${times(12, (i) => html`<tr><td class="n"></td><td><${Sh} w=${nameW(i) + 24} /></td>${small(1, 40)}</tr>`)}</tbody></table></aside></div>`}
+      <h2 class="sh-sec">Week by day</h2>${days}${league}</div>`}
   </${Hold}>`;
 }
 
@@ -275,6 +287,6 @@ export function TabShape({ tab, wide }) {
   if (tab === 'settings') return html`<${MoreShape} />`;
   if (tab === 'agents') return html`<${PlayersShape} wide=${wide} />`;
   if (tab === 'plan') return html`<${PlanShape} wide=${wide} />`;
-  if (tab === 'matchup') return html`<${MatchupShape} view=${store.get('fh.matchup.view') || 'players'} />`;
+  if (tab === 'matchup') return html`<${MatchupShape} view=${store.get('fh.matchup.view') || 'players'} wide=${wide} />`;
   return html`<${RosterShape} wide=${wide} />`;
 }

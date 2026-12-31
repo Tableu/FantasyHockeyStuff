@@ -88,8 +88,8 @@ export function PlayerName({ id, name, positions, status, title }) {
 
 // A player with his photo: his name, and under it his position, team and injury, then `children` (who
 // holds him). `yours` colours the name.
-export function PlayerBlock({ id, name, title, photo, size = 30, positions, team, status, yours, children }) {
-  return html`<span class=${`np-who ${size >= 36 ? 'big' : ''}`}><${Photo} src=${photo} name=${name} size=${size} />
+export function PlayerBlock({ id, name, title, photo, size = 30, positions, team, status, yours, right, children }) {
+  return html`<span class=${`np-who ${size >= 36 ? 'big' : ''} ${right ? 'right' : ''}`}><${Photo} src=${photo} name=${name} size=${size} />
     <span class="np-id"><${PlayerLink} id=${id} cls=${yours ? 'np-name you' : 'np-name'} title=${title || name}>${name}</${PlayerLink}>
       <span class="np-sub">${posLabel(positions)}${team && ` · ${team}`}<${InjuryTag} status=${status} />${children}</span></span></span>`;
 }

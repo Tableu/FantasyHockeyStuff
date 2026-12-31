@@ -659,9 +659,6 @@ table.cal td.idle .cellbtn { color: var(--text-3); }
 .game-pane .screen { flex: 1; min-height: 0; overflow-y: auto; }
 .feed.rail { position: static; flex: none; width: 360px; max-height: none; border-radius: 0; border-top: 0; border-left: 1px solid var(--rule); box-shadow: none; }
 
-/* Matchup (and More): two columns on a PC. */
-.app.wide .two-col { display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, 420px); align-items: start; }
-.app.wide .two-side { border-left: 1px solid var(--rule); min-height: 100%; }
 .app.wide .more { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: "refresh log" "league log" "look log" "server log" "device log"; align-items: start; }
 .more-refresh { grid-area: refresh; }
 .app.wide .pull-hint { display: none; }   /* no pull-to-refresh on the PC layout */
@@ -730,7 +727,7 @@ table.roster.fa td.fa-empty div { position: sticky; left: 0; max-width: min(100v
 .fa-head .acts { display: flex; align-items: center; gap: 4px; }
 .fa-body { flex: 1; min-height: 0; overflow-y: auto; padding-bottom: 16px; }
 .sh-sec { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin: 0; padding: 14px 16px 8px; font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--text-3); }
-.more .sh-sec, .two-col .sh-sec { padding-left: 12px; padding-right: 12px; }
+.more .sh-sec, .mu-over .sh-sec { padding-left: 12px; padding-right: 12px; }
 .sh-sec b { font-weight: inherit; }
 .sh-sec span { font-weight: 500; text-transform: none; letter-spacing: 0; }
 .opts { display: grid; gap: 6px; padding: 0 16px; }
@@ -851,6 +848,60 @@ table.h2h tr.total td { font-weight: 700; }
 table.h2h tr.bench-h td { background: var(--ground-2); color: var(--text-3); height: 24px; padding-top: 0; padding-bottom: 0; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; }
 table.h2h tr.bench-h td { padding: 0; }
 table.h2h tr.bench-h button { display: flex; justify-content: space-between; align-items: center; width: 100%; min-height: 32px; padding: 0 6px; background: none; border: 0; color: inherit; font: inherit; text-transform: inherit; letter-spacing: inherit; cursor: pointer; }
+
+/* A PC's Matchup: the players in one box; the score, the days and the league in theirs beside it.
+   A narrower window stacks them, the score first. */
+.mu-page { box-sizing: border-box; max-width: 1356px; margin: 0 auto; padding: 12px 12px 24px; display: flex; flex-direction: column; gap: 16px; }
+.mu-page > .mu-side { display: contents; }
+.mu-main { order: 2; min-width: 0; display: flex; flex-direction: column; gap: 12px; }
+.mu-score { order: 1; }
+.mu-days { order: 3; }
+.mu-league { order: 4; }
+@media (min-width: 1280px) {
+  .mu-page { display: grid; grid-template-columns: minmax(0, 1fr) clamp(340px, 33%, 432px); align-items: start; }
+  .mu-page > .mu-side { min-width: 0; display: flex; flex-direction: column; gap: 16px; }
+  .mu-main { order: 0; }
+}
+.mu-page .mu-span .day-list { left: 0; right: auto; }
+.mu-page .foot { margin: 0; padding: 0 2px; }
+.mu-page .week-score { padding: 14px 16px; border: 0; background: none; }
+.mu-page .ws-side .nm { font-size: 14px; }
+.mu-page .ws-side .pts { font-size: 32px; }
+.mu-page .ws-side .proj, .mu-page .ws-foot { font-size: 12.5px; }
+.mu-side table.list tbody tr:last-child td { border-bottom: 0; }
+.mu-side table.list thead th { position: static; }
+.mu-side table.list th:first-child, .mu-side table.list td:first-child { padding-left: 16px; }
+.mu-side table.list th:last-child, .mu-side table.list td:last-child { padding-right: 16px; }
+.mu-days .foot { padding: 10px 16px; border-top: 1px solid var(--rule); }
+.mu-table table.h2h { border-collapse: separate; border-spacing: 0; }
+.mu-table table.h2h th, .mu-table table.h2h td { padding: 0 14px; background: var(--ground-2); }
+.mu-table table.h2h thead th { height: 30px; background: var(--ground-3); font-size: 11px; }
+.mu-table table.h2h .pos-col { width: 56px; padding: 0; background: var(--ground-3); font-size: 11.5px; letter-spacing: 0; }
+.mu-table table.h2h tbody.grp + tbody.grp tr:first-child td { border-top: 0; }
+.mu-cell { display: flex; align-items: center; gap: 12px; min-height: 50px; padding: 6px 0; box-sizing: border-box; }
+.mu-cell.right { flex-direction: row-reverse; }
+.mu-who { flex: 1; min-width: 0; }
+.mu-cell .np-name { font-size: 15px; }
+.mu-cell .np-sub { max-width: 100%; }
+.mu-cell.off .np-name { color: var(--text-3); }
+.mu-game { overflow: hidden; text-overflow: ellipsis; }
+.mu-game .on { color: var(--live); }
+.mu-table table.h2h .pb { margin-left: 2px; }
+.mu-cell .points { font-size: 15px; line-height: 1.2; }
+.mu-cell:not(.right) .points { align-items: flex-end; }
+.mu-cell .points > .you, .mu-cell .points > .opp { font-size: 17px; }
+.mu-cell .points > .proj { font-size: 15px; }
+.mu-cell .points > .proj.sm { font-size: 12px; }
+/* His box line, under the name. */
+.mu-line { display: flex; flex-wrap: wrap; gap: 0 10px; margin: 2px 0 0 46px; font-size: 11.5px; line-height: 16px; color: var(--text-3); }
+.mu-cell.right .mu-line { justify-content: flex-end; margin: 2px 46px 0 0; }
+.mu-line b { font-family: var(--mono); font-weight: 500; color: var(--text-2); }
+.mu-table table.h2h tr.total td { height: 48px; border-bottom: 0; background: var(--ground-3); font-size: 14px; }
+.mu-table tr.total .points > :first-child { font-size: 18px; }
+.mu-table tr.total small { display: block; font-size: 11.5px; font-weight: 400; color: var(--text-3); }
+.mu-table tr.total td:last-child .hd > span:last-child { text-align: right; }
+.mu-table table.h2h tr.bench-h td { padding: 0; background: var(--ground-3); }
+.mu-table table.h2h tr.bench-h button { padding: 0 14px; }
 
 /* Games, live (the design's Games artboards, 2026-11-08). A live game's period in a grey pill and its
    clock (MM:SS) with NHL.com's sweep under it -- a white bar crossing a 2 px track in 1 s, then 4 s
@@ -1246,6 +1297,8 @@ table.tt-stats thead .n { letter-spacing: 0; text-transform: none; }
 .np-groups .seg button { height: 30px; padding: 0 9px; white-space: nowrap; }
 .np-who { display: flex; align-items: center; gap: 7px; min-width: 0; }
 .np-who.big { gap: 10px; }
+.np-who.right { flex-direction: row-reverse; }
+.np-who.right .np-id { align-items: flex-end; }
 .np-who.big .np-name { font-size: 14.5px; font-weight: 600; }
 .np-who.big .np-sub { font-size: 12px; gap: 4px; }
 .np-id { display: flex; flex-direction: column; align-items: flex-start; min-width: 0; line-height: 1.25; }
