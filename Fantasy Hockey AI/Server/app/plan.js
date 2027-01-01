@@ -468,7 +468,7 @@ export function Plan({ league, version, wide }) {
   if (!wide) return html`<div class="plan-col">${banner}${calendar}</div>${picker}`;
   const openCell = (n, slot, r) => html`<td><div class="pc-box"><button type="button" class=${`pc open${sheet && sheet.day === n.day && sheet.row === r ? ' chosen' : ''}`} disabled=${busy}
     aria-label=${`${dayTitle(n.day)} ${slot}: open, choose a free agent`} onClick=${() => setSheet({ day: n.day, slot, row: r, occupant: null })}><span class="plus" aria-hidden="true">+</span>Open</button></div></td>`;
-  const pickChip = (m) => html`<div class=${`pp ${m.problem ? 'out' : m.ghost ? 'ghost' : ''}`}><span title=${`${m.add_name}${m.drop ? ` for ${m.drop_name}` : ''}`}><b>${short(m.add_name)}</b> ${m.drop ? `for ${short(m.drop_name)}` : 'in an open spot'}${m.kind === 'claim' && !m.problem ? ` · claim, from ${weekday(m.effective)}` : ''}
+  const pickChip = (m) => html`<div class=${`pick-chip ${m.problem ? 'out' : m.ghost ? 'ghost' : ''}`}><span title=${`${m.add_name}${m.drop ? ` for ${m.drop_name}` : ''}`}><b>${short(m.add_name)}</b> ${m.drop ? `for ${short(m.drop_name)}` : 'in an open spot'}${m.kind === 'claim' && !m.problem ? ` · claim, from ${weekday(m.effective)}` : ''}
       ${m.problem && html`<span class="why">left out: ${m.problem}</span>`}</span>
     ${m.ghost ? html`<button type="button" class="take" aria-label=${`Add ${m.add_name} to your picks`} title="Add to your picks" disabled=${busy || m.index === null} onClick=${() => tryEdit({ action: 'take', label: shown, index: m.index })}>+</button>`
       : html`<button type="button" aria-label=${`Take out ${m.add_name}`} title="Take out" disabled=${busy} onClick=${() => tryEdit({ action: 'unpick', day: m.picked, add: m.add })}>✕</button>`}</div>`;

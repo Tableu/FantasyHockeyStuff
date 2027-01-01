@@ -84,7 +84,7 @@ function SituationTag({ g, team, now }) {
   if (!s || s.team !== team) return null;
   if (s.kind === 'pulled') return html`<span class="sit pulled">Pulled</span>`;
   const left = s.left ? ticking(g.id, 'pp', s.left, g.period, g.running && !g.intermission, now) : null;
-  return html`<span class="sit pp">PP${left !== null ? ` ${Math.floor(left / 60)}:${pad(left % 60)}` : ''}</span>`;
+  return html`<span class="sit">PP${left !== null ? ` ${Math.floor(left / 60)}:${pad(left % 60)}` : ''}</span>`;
 }
 
 // ...and the skaters on the ice, as NHL.com: "5-on-4", "5-on-3", "6-on-5" with a pulled goalie.
