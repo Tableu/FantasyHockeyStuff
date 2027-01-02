@@ -54,7 +54,8 @@ const unstored = (scoring) => Object.keys(scoring || {}).filter((k) => scoring[k
 
 // The advanced stats by the server's names: label, how it is written, what it is, and how its
 // percentile reads: '' = high is good, 'low' = fewer is better (shown as 100 - percentile, so high
-// is always good), 'flat' = neither, 'luck' = cold or hot, not good or bad.
+// is always good), 'flat' = neither, 'luck' = cold or hot, not good or bad. A skater's luck stats come
+// with his usual (his past seasons, pulled toward the average), and their percentile is against that.
 export const ADVANCED = {
   attempts_pg: ['Attempts/g', f2, 'Shot attempts per game (on goal, missed and blocked), all situations'],
   chances_pg: ['Chances/g', f2, 'Scoring chances he took per game, all situations'],
@@ -67,7 +68,7 @@ export const ADVANCED = {
   cf_pct: ['CF%', f1, 'Shot attempts for share with him on the ice, 5v5'],
   xg_pct: ['xG%', f1, 'Expected goals for share with him on the ice, 5v5'],
   xgf_60: ['xGF/60', f2, 'Expected goals his team creates per 60 minutes with him on the ice, 5v5'],
-  goals_minus_ixg: ['G − ixG', signed(1), 'Goals minus expected goals: below zero = shooting cold', 'luck'],
+  goals_minus_ixg: ['G − ixG', signed(1), 'Goals minus expected goals', 'luck'],
   sh_pct: ['SH%', f1, 'Goals per shot on goal', 'luck'],
   sh_pct_vs_career: ['SH% vs career', signed(1), 'Shooting % minus his career shooting % before the season, in points; ranked among those with 200+ career shots', 'luck'],
   on_ice_sh_pct: ['On-ice S%', f1, "His team's shooting % with him on the ice, 5v5", 'luck'],
@@ -91,7 +92,7 @@ const SKATER_GROUPS = [
   ['Shooting', 'all situations', 4, 2, ['attempts_pg', 'chances_pg', 'high_danger_pg', 'ixg_pg']],
   ['Role', '', 4, 2, ['toi_5v5_pg', 'pp_toi_pg', 'pp_share', 'oz_start_pct']],
   ['On ice', '5v5', 3, 3, ['cf_pct', 'xg_pct', 'xgf_60']],
-  ['Luck', 'tends to even out', 3, 3, ['goals_minus_ixg', 'sh_pct', 'sh_pct_vs_career', 'on_ice_sh_pct', 'ipp', 'pdo']],
+  ['Luck', 'against his own usual · tends to even out', 3, 3, ['goals_minus_ixg', 'sh_pct', 'sh_pct_vs_career', 'on_ice_sh_pct', 'ipp', 'pdo']],
 ];
 const GOALIE_GROUPS = [
   ['Stopping pucks', 'all situations', 4, 2, ['sv_pct', 'gsax', 'sv_pct_5v5', 'quality_start_pct']],
@@ -185,14 +186,16 @@ function Overview({ data, live }) {
 
 // ---------- Advanced ----------
 
-function Box({ stat, value, percentile, median, group, ten }) {
+function Box({ stat, value, percentile, median, usual, group, ten }) {
   const [label, write, whole, kind] = ADVANCED[stat];
   const what = ten && stat === 'start_share' ? "Share of his team's last 10 games he started" : whole;
   const pct = missing(percentile) ? null : kind === 'low' ? 100 - percentile : percentile;
   const third = pct === null || kind === 'flat' ? '' : pct >= 67 ? 'top' : pct <= 33 ? 'bottom' : '';
   const tone = kind === 'luck' ? { top: 'hot', bottom: 'cold' }[third] || '' : { top: 'high', bottom: 'low' }[third] || '';
-  const title = `${what}.${missing(median) ? '' : ` Median ${PEER[group]}: ${write(median)}.`}${kind === 'luck' ? ' Mostly luck, so it tends to even out.' : ''}`;
-  return html`<${StatBox} label=${label} value=${write(value)} rank=${pct === null ? 'not ranked' : `${ordinal(pct)} percentile`} tone=${tone} title=${title} />`;
+  const own = !missing(usual), place = pct === null ? 'not ranked' : `${ordinal(pct)} percentile`;
+  const title = own ? `${what}. Usual for him: ${write(usual)}, from his past seasons and the average ${PEER[group]}. Against that: ${place}. Mostly luck, so it tends to even out.`
+    : `${what}.${missing(median) ? '' : ` Median ${PEER[group]}: ${write(median)}.`}${kind === 'luck' ? ' Mostly luck, so it tends to even out.' : ''}`;
+  return html`<${StatBox} label=${label} value=${write(value)} rank=${own ? `usual ${write(usual)}` : place} tone=${tone} title=${title} />`;
 }
 
 function Advanced({ data, wide, span, setSpan }) {
@@ -203,6 +206,7 @@ function Advanced({ data, wide, span, setSpan }) {
   const ten = span === 'last10' && advanced.last10;
   const values = ten ? ten.values : now;
   const ranks = (ten || advanced).percentiles;
+  const usual = (ten || advanced).usual || {};
   const peers = (ten || advanced).peers || { count: 0, medians: {} };
   const against = peers.count ? `percentile vs ${peers.count} ${PEERS[player.group]}` : '';
   const note = ten ? `${ten.games < 10 ? `${ten.games} ${goalie ? 'starts' : 'games'} · ` : ''}${monthDay(ten.from)} – ${monthDay(ten.to)}${against && ` · ${against}’ last 10${goalie ? ' starts' : ''}`}`
@@ -215,7 +219,7 @@ function Advanced({ data, wide, span, setSpan }) {
         <h3 class="sh-sec">${title}<span>${note}</span></h3>
         <div class="pl-boxes" style=${`grid-template-columns: repeat(${wide ? across : onPhone}, minmax(0, 1fr))`}>
           ${stats.map((s) => html`<${Box} stat=${s} value=${values[s]} percentile=${ranks && ranks[s]}
-            median=${peers.medians[s]} group=${player.group} ten=${!!ten} />`)}
+            median=${peers.medians[s]} usual=${usual[s]} group=${player.group} ten=${!!ten} />`)}
         </div>`) : html`<p class="pl-none">No advanced stats this season yet: they are worked out overnight from his games.</p>`}
     </section>
     ${seasons.length > 0 && html`<section class="pl-card">

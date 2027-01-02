@@ -7,7 +7,8 @@ last 10 games: what he has counted, the player page's advanced stats and their p
       .view(players, plan)           the answer; `plan`: the league's newest, None without one
 
 A player is a row, a stat a column named once: `values` are the counts then the stats, by `columns`;
-`percentiles` the stats' alone, by `stats`. Null values: not measured; null percentiles: too few games
+`percentiles` the stats' alone, by `stats`; a luck stat's `{stat}_usual` (what he normally has, which
+its percentile is against) is a column too. Null values: not measured; null percentiles: too few games
 to rank. A goalie's last 10 are his last 10 starts, as on his page.
 """
 
@@ -92,11 +93,12 @@ class Everyone:
         def group(names_of_counts, advanced, counts) -> dict:
             found = next((r for lines in advanced.values() for r in lines.values()), {})
             stats = [c for c in found if f"{c}_pct" in found]
+            usual = [f"{c}_usual" for c in stats if f"{c}_usual" in found]
 
             def span(which, i):
                 line = advanced[which].get(i)
                 have = line and counts(which, i, line)
-                return have and {"values": have + [number(line[s]) for s in stats],
+                return have and {"values": have + [number(line.get(s)) for s in stats + usual],
                                  "percentiles": [None if plain(line[f"{s}_pct"]) is None else round(line[f"{s}_pct"]) for s in stats]}
 
             out = []
@@ -107,7 +109,7 @@ class Everyone:
                 out.append({"id": int(i), "nhl_id": plain(person["nhl_id"]) and int(person["nhl_id"]), "name": person["name"],
                             "position": person["position"], "team": team.get(i), "status": hurt.get(i),
                             "season": line, "last10": span("last10", i)})
-            return {"columns": names_of_counts + stats, "stats": stats, "players": out}
+            return {"columns": names_of_counts + stats + usual, "stats": stats, "players": out}
 
         return {"season_name": season,
                 "skaters": group(SKATER_COUNTS, {"season": rows(skaters), "last10": rows(skaters10)},

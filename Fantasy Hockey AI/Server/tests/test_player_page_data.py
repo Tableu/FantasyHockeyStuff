@@ -85,7 +85,7 @@ def test_zone_starts(advanced, monkeypatch):
 
 TOTALS = pd.DataFrame({
     "player_id": [1, 1, 2, 50, 50], "season": ["2024-25", "2025-26", "2025-26", "2025-26", "2026-27"],
-    "is_goalie": [False, False, False, True, True], "goals": [20, 10, 1, 0, 0], "shots": [200, 100, 50, 0, 0],
+    "position": ["C", "C", "L", "G", "G"], "is_goalie": [False, False, False, True, True], "goals": [20, 10, 1, 0, 0], "shots": [200, 100, 50, 0, 0],
     "saves": [0, 0, 0, 1840, 0], "shots_against": [0, 0, 0, 2000, 0]})
 
 
@@ -105,6 +105,19 @@ def test_skater_percentiles_are_within_position_and_need_ten_games(ranked):
     assert table.loc[4, "attempts_pg"] == 10 and np.isnan(table.loc[4, "attempts_pg_pct"])   # 9 games
     assert table.loc[1, "sh_pct_vs_career"] == pytest.approx(10)         # 20% now, 30 of 300 before
     assert np.isnan(table.loc[2, "sh_pct"]) and np.isnan(table.loc[2, "sh_pct_vs_career"])   # no shots
+
+
+def test_luck_is_against_his_own_past(ranked):
+    """Two forwards shoot the same this season; 1 always scored twice his expected goals, 2 half."""
+    past = skater_sums(ixg=[30.0] * 4, goals=[60.0, 15.0, 30.0, 30.0]).assign(season="2025-26")
+    now = skater_sums(goals=[15.0, 15.0, 10.0, 15.0], gp=[10] * 4)
+    table = ranked.skater_table(now, TOTALS, "2026-27", pd.concat([past, now.assign(season="2026-27")])).set_index("player_id")
+    assert table.loc[1, "goals_minus_ixg"] == table.loc[2, "goals_minus_ixg"] == 5
+    # The forwards score 1.5 a goal expected now, 105 on 90 before; 1 was 25 over that on 30, the weight 60.
+    assert table.loc[1, "goals_minus_ixg_usual"] == pytest.approx(10 * (0.5 + 25 / 90))
+    assert table.loc[1, "goals_minus_ixg_pct"] < table.loc[2, "goals_minus_ixg_pct"]      # only 2 runs hot
+    alone = ranked.skater_table(now, TOTALS, "2026-27").set_index("player_id")            # no past: the average
+    assert alone.loc[1, "goals_minus_ixg_usual"] == alone.loc[2, "goals_minus_ixg_usual"] == pytest.approx(5)
 
 
 def test_expected_points_by_position(ranked):

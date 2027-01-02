@@ -17,6 +17,10 @@ defensemen or goalies with MIN_GAMES games (goalies: starts), NaN when he has fe
 value itself: fewer high-danger shots against is a low percentile, and the page flips it.
 Percentages are 0-100, PDO is on the 1000 scale.
 
+A skater's luck stats in USUAL_STATS are held to his own past instead: `{stat}_usual` is what he
+would normally have (his seasons before this one, pulled toward his position's average: USUAL_WEIGHTS),
+and the percentile is of the value minus that, so a good finisher is not "running hot" every year.
+
 Reads files only, no database. Needs season_totals.parquet (build_season_history.py) for the careers.
 
     python build_player_advanced.py
@@ -51,6 +55,13 @@ GOALIE_STATS = ["sv_pct", "gsax", "sv_pct_5v5", "quality_start_pct",
 # teammates' xG with him on the ice, PP points per on-ice PP xG. Tested on the three seasons: closer
 # to a player's later FP/g than his FP/g so far (plan, History).
 XFP_SCALES = {"F": (1.006, 0.511, 0.646), "D": (1.026, 0.318, 0.631)}
+# How much of the average his past is mixed with, in units of the stat's denominator: (numerator,
+# denominator, weight). Each predicts a player's next season better than the average alone or his own
+# past alone; picked on 2024-25, held on 2025-26 and on 2026-27 to January 1. His on-ice save % did
+# not repeat at all, so PDO's usual takes the average there.
+USUAL_WEIGHTS = {"finishing": ("goals", "ixg", 60), "sh": ("goals", "shots", 150),
+                 "on_ice_sh": ("gf_5v5", "sf_5v5", 1500), "ipp": ("points", "gf_all", 60)}
+USUAL_STATS = ["goals_minus_ixg", "sh_pct", "on_ice_sh_pct", "ipp", "pdo"]
 COUNTED = ["shp", "shots", "pim", "hits", "blocks"]     # xFP/g takes these as they happened
 
 
@@ -64,10 +75,40 @@ def finite(stats: pd.DataFrame) -> pd.DataFrame:
     return stats.replace([np.inf, -np.inf], np.nan)
 
 
-def skater_table(sums: pd.DataFrame, totals: pd.DataFrame, season: str) -> pd.DataFrame:
+def usual_rate(now: pd.DataFrame, past: pd.DataFrame, top: str, bottom: str, weight: float) -> pd.Series:
+    """Each player's usual `top` per `bottom`: his position's average in `now` (indexed by player)
+    plus how far above his position's average of the day he was over `past`, shrunk by `weight`."""
+    sides = lambda table: pd.Series(np.where(table["position"] == "D", "D", "F"), index=table.index)
+    side = sides(now)
+    average = now.groupby(side)[top].sum() / now.groupby(side)[bottom].sum()
+    each = past.groupby([past["season"], sides(past)])[[top, bottom]].transform("sum")
+    above = (past[top] - past[bottom] * each[top] / each[bottom]).groupby(past["player_id"]).sum()
+    seen = past.groupby("player_id")[bottom].sum()
+    return side.map(average) + (above / (seen + weight)).reindex(now.index).fillna(0)
+
+
+def usual_stats(a: pd.DataFrame, past: pd.DataFrame, career: pd.DataFrame) -> pd.DataFrame:
+    """USUAL_STATS as he would normally have them: `a` the sums by player, `past` the same of earlier
+    seasons, `career` the goals and shots of every earlier season."""
+    a, past = (t.assign(points=t["goals"] + t["assists"]) for t in (a, past))
+    rate = {k: usual_rate(a, career if k == "sh" else past, *how) for k, how in USUAL_WEIGHTS.items()}
+    side = a["position"] == "D"
+    saved = 1 - a.groupby(side)["ga_5v5"].transform("sum") / a.groupby(side)["sa_5v5"].transform("sum")
+    return pd.DataFrame({
+        "goals_minus_ixg": a["ixg"] * (rate["finishing"] - 1),
+        "sh_pct": 100 * rate["sh"],
+        "on_ice_sh_pct": 100 * rate["on_ice_sh"],
+        "ipp": 100 * rate["ipp"],
+        "pdo": 1000 * (rate["on_ice_sh"] + saved),
+    })[USUAL_STATS]
+
+
+def skater_table(sums: pd.DataFrame, totals: pd.DataFrame, season: str, earlier: pd.DataFrame | None = None) -> pd.DataFrame:
+    """`earlier`: the sums of every season, with `season`; those before this one are his past."""
     a = sums.set_index("player_id")
     group = pd.Series(np.where(a["position"] == "D", "D", "F"), index=a.index)
-    past = totals[~totals["is_goalie"] & (totals["season"] < season)].groupby("player_id")[["goals", "shots"]].sum()
+    career = totals[~totals["is_goalie"] & (totals["season"] < season)]
+    past = career.groupby("player_id")[["goals", "shots"]].sum()
     past = past[past["shots"] >= MIN_CAREER_SHOTS]
     career_sh = (past["goals"] / past["shots"]).reindex(a.index)
     sh = a["goals"] / a["shots"]
@@ -90,12 +131,15 @@ def skater_table(sums: pd.DataFrame, totals: pd.DataFrame, season: str) -> pd.Da
         "ipp": 100 * (a["goals"] + a["assists"]) / a["gf_all"],
         "pdo": 1000 * (a["gf_5v5"] / a["sf_5v5"] + 1 - a["ga_5v5"] / a["sa_5v5"]),
     })[SKATER_STATS])
+    earlier = sums.assign(season=season) if earlier is None else earlier
+    usual = usual_stats(a, earlier[earlier["season"] < season], career)
+    ranked = stats.assign(**{s: stats[s] - usual[s] for s in USUAL_STATS})
     scale = pd.DataFrame(XFP_SCALES, index=["goals", "assists", "ppp"]).T.loc[group].set_index(a.index)
     expected = pd.DataFrame({
         "x_goals": scale["goals"] * a["ixg"],
         "x_assists": scale["assists"] * (a["xgf_all"] - a["ixg"]),
         "x_ppp": scale["ppp"] * a["xgf_pp"]})
-    table = pd.concat([a[["gp"]], stats, percentiles(stats, a["gp"] >= MIN_GAMES, group),
+    table = pd.concat([a[["gp"]], stats, percentiles(ranked, a["gp"] >= MIN_GAMES, group), usual.add_suffix("_usual"),
                        expected, a[COUNTED]], axis=1)
     table.insert(0, "group", group)
     table.insert(0, "season", season)
@@ -173,13 +217,17 @@ def recent_start_share(games: pd.DataFrame) -> pd.Series:
     return pd.Series(share, index=his_team.index, dtype=float)
 
 
-def build(kind: str, make, totals: pd.DataFrame) -> pd.DataFrame:
+def season_sums(kind: str) -> dict:
+    """{season: its sums}, oldest first."""
     prefix = f"advanced_{kind}_"
     files = sorted(paths.FEATURES_DIR.glob(f"{prefix}*.parquet"))
     if not files:
         raise SystemExit(f"no {prefix}*.parquet -- run build_advanced_seasons.py first")
-    table = pd.concat([make(pd.read_parquet(f), totals, f.stem.removeprefix(prefix)) for f in files],
-                      ignore_index=True)
+    return {f.stem.removeprefix(prefix): pd.read_parquet(f) for f in files}
+
+
+def build(kind: str, make, sums: dict, totals: pd.DataFrame, *more) -> pd.DataFrame:
+    table = pd.concat([make(s, totals, season, *more) for season, s in sums.items()], ignore_index=True)
     paths.write_parquet(table, paths.FEATURES_DIR / f"player_advanced_{kind}.parquet")
     return table
 
@@ -188,13 +236,15 @@ def main():
     argparse.ArgumentParser(description=__doc__.splitlines()[0]).parse_args()
     totals = pd.read_parquet(paths.FEATURES_DIR / "season_totals.parquet")
     totals["is_goalie"] = totals["is_goalie"].astype(bool)
-    skaters = build("skaters", skater_table, totals)
-    goalies = build("goalies", goalie_table, totals)
+    by_season = season_sums("skaters")
+    earlier = pd.concat([s.assign(season=season) for season, s in by_season.items()], ignore_index=True)
+    skaters = build("skaters", skater_table, by_season, totals, earlier)
+    goalies = build("goalies", goalie_table, season_sums("goalies"), totals)
     season = skaters["season"].max()
     recent = paths.FEATURES_DIR / f"recent_skaters_{season}.parquet"
     if recent.exists():
         sums = pd.read_parquet(recent)
-        table = skater_table(sums, totals, season).merge(sums[["player_id", "first_date", "last_date"]], on="player_id")
+        table = skater_table(sums, totals, season, earlier).merge(sums[["player_id", "first_date", "last_date"]], on="player_id")
         paths.write_parquet(table, paths.FEATURES_DIR / "player_last10_skaters.parquet")
     games = pd.read_parquet(paths.FEATURES_DIR / f"advanced_goalies_{season}.parquet")
     paths.write_parquet(goalie_table(games, totals, season, recent=True), paths.FEATURES_DIR / "player_last10_goalies.parquet")

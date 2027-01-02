@@ -117,6 +117,9 @@ function toneOf(p, span, key) {
   return (kind === 'luck' ? ['hot', 'cold', ''] : ['hi', 'lo', ''])[third];
 }
 
+// What he normally has in a luck stat, which its colour is against.
+const usualOf = (p, span, key) => { const usual = p.of(span, `${key}_usual`); return missing(usual) ? undefined : `Usual for him: ${stat(key)[1](usual)}`; };
+
 // Him in a list: photo, name, then his position, team, injury and whether he is free in your league.
 const Who = ({ p, name, size = 30 }) => html`<${PlayerBlock} id=${p.id} name=${name} title=${p.holder ? `${p.name} · ${p.holder}` : p.name} photo=${p.photo} size=${size}
   positions=${p.position} team=${p.team} status=${p.status} yours=${p.mine}>${p.free && html`<${Owner} owner=${FREE} />`}</${PlayerBlock}>`;
@@ -135,7 +138,7 @@ function StatsKey({ group, count, pos, ranked = !COUNTED.has(group[0]) && group[
   const [name, keys] = group, counted = COUNTED.has(name), kinds = new Set(counted ? [] : keys.map((k) => (stat(k)[3] === 'luck' ? 'luck' : 'rank')));
   return html`<p class="tt-key"><span class="dim">${count} ${{ S: 'skaters', F: 'forwards', D: 'defensemen', G: 'goalies' }[pos]}${ranked ? ' with enough games to rank' : ''}</span>
     ${kinds.has('rank') && html`<span class="hi">Green: best third</span><span class="lo">Red: worst third</span>`}
-    ${kinds.has('luck') && html`<span class="hot">Orange: running hot</span><span class="cold">Blue: running cold</span>`}</p>`;
+    ${kinds.has('luck') && html`<span class="hot">Orange: running hot</span><span class="cold">Blue: running cold</span>${pos !== 'G' && html`<span class="dim">Against his own usual</span>`}`}</p>`;
 }
 
 function Stats({ people, nameOf, group, span, sort, setSort, rows, more, pos, wide }) {
@@ -152,7 +155,7 @@ function Stats({ people, nameOf, group, span, sort, setSort, rows, more, pos, wi
       ${bands && html`<colgroup><col class="np-who-col" />${keys.map((k) => html`<col class=${TIMES.has(k) ? 'np-time-col' : ''} />`)}</colgroup>`}
       <thead>${bands && html`<tr class="np-bands"><th></th>${bands.map(([label, n]) => html`<th scope="colgroup" colspan=${n} class="np-start">${label}</th>`)}</tr>`}<tr><th scope="col" class="tm">Player</th>${keys.map((k, i) => html`<${SortHead} id=${k} label=${headOf(k)} title=${stat(k)[2]} cls=${`n ${starts(k, i)}`} sort=${by} onSort=${tap} />`)}</tr></thead>
       <tbody>${list.slice(0, rows).map((p) => html`<tr key=${p.id}><th scope="row"><${Who} p=${p} name=${nameOf(p)} size=${wide ? 36 : 30} /></th>
-        ${keys.map((k, i) => html`<td class=${`n ${starts(k, i)} ${counted ? '' : toneOf(p, span, k)} ${k === by.key ? 'np-by' : ''}`}>${stat(k)[1](p.of(span, k))}</td>`)}</tr>`)}</tbody>
+        ${keys.map((k, i) => html`<td class=${`n ${starts(k, i)} ${counted ? '' : toneOf(p, span, k)} ${k === by.key ? 'np-by' : ''}`} title=${usualOf(p, span, k)}>${stat(k)[1](p.of(span, k))}</td>`)}</tr>`)}</tbody>
     </table></section>
     ${list.length > rows && html`<button type="button" class="np-more" onClick=${more}>Show ${Math.min(ROWS, list.length - rows)} more of ${list.length - rows}</button>`}
     ${!list.length && html`<p class="empty">No players to show.</p>`}`;
@@ -166,10 +169,12 @@ const versus = (read, digits) => (p) => {
   const was = read(p, 'season'), now = read(p, 'last10');
   return missing(was) || missing(now) ? null : { was: round(was, digits), now: round(now, digits), change: round(now, digits) - round(was, digits) };
 };
+// A luck stat over what he normally has in it (the league's average before the nightly that adds his usual).
+const aboveUsual = (p, key) => { const d = p.of('season', key); return missing(d) ? null : d - (p.of('season', `${key}_usual`) || 0); };
 const SKATER_TRENDS = [
   ['Scoring', 'points a game, season → last 10', 'Heating up', 'Cooling off', versus((p, s) => p.of(s, 'points') / p.of(s, 'gp'), 2), f2, signedBy(f2)],
   ['Ice time', 'a game, season → last 10', 'More ice time', 'Less ice time', versus((p, s) => p.of(s, 'toi_pg'), 0), mmss, signedBy(mmss)],
-  ['Luck', 'goals against expected goals', 'Running hot', 'Running cold', (p) => { const d = p.of('season', 'goals_minus_ixg'); return missing(d) ? null : { change: round(d, 1), note: `${p.of('season', 'goals')} G, ${f1(p.of('season', 'goals') - round(d, 1))} exp.` }; }, null, signedBy(f1)],
+  ['Luck', 'goals against what his shots usually bring him', 'Running hot', 'Running cold', (p) => { const d = aboveUsual(p, 'goals_minus_ixg'); return missing(d) ? null : { change: round(d, 1), note: `${p.of('season', 'goals')} G, ${f1(p.of('season', 'goals') - round(d, 1))} exp.` }; }, null, signedBy(f1)],
 ];
 const GOALIE_TRENDS = [
   ['Form', 'save %, season → last 10 starts', 'Playing better', 'Playing worse', versus((p, s) => p.of(s, 'sv_pct'), 1), percentSave, signedBy((x) => (x / 100).toFixed(3).slice(1))],

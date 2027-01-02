@@ -71,6 +71,15 @@ def test_skaters(folder):
     assert by_id[ROOKIE]["season"]["percentiles"] == [None]
 
 
+def test_a_luck_stat_comes_with_his_usual(folder):
+    line = {"player_id": CENTER, "season": "2026-27", "gp": 12, "ipp": 70.0, "ipp_pct": 80.0, "ipp_usual": 65.25}
+    write(folder, "player_advanced_skaters", [line])
+    write(folder, "player_last10_skaters", [{k: v for k, v in line.items() if k != "ipp_usual"}])      # a file from before it
+    got = answer(playercard.Files())["skaters"]
+    assert got["columns"][-2:] == ["ipp", "ipp_usual"] and got["stats"] == ["ipp"]
+    assert got["players"][0]["season"]["values"][-2:] == [70, 65.25] and got["players"][0]["last10"]["values"][-1] is None
+
+
 def test_a_goalie_s_last_ten_are_starts(folder):
     got = answer(playercard.Files())["goalies"]
     assert got["columns"] == playerlist.GOALIE_COUNTS + ["sv_pct"]

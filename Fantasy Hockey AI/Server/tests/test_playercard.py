@@ -232,7 +232,7 @@ def test_last_ten(cards, tmp_path):
                   "ixg_pg": [0.8, 0.1], "ixg_pg_pct": [81.2, 5.0], "first_date": [dt.date(2026, 12, 1)] * 2,
                   "last_date": [dt.date(2026, 12, 23)] * 2}).to_parquet(tmp_path / "player_last10_skaters.parquet")
     assert card(cards, FORWARD)["advanced"]["last10"] == {
-        "values": {"ixg_pg": 0.8}, "percentiles": {"ixg_pg": 81}, "peers": {"count": 1, "medians": {"ixg_pg": 0.8}},
+        "values": {"ixg_pg": 0.8}, "percentiles": {"ixg_pg": 81}, "usual": {}, "peers": {"count": 1, "medians": {"ixg_pg": 0.8}},
         "games": 10, "from": "2026-12-01", "to": "2026-12-23"}
 
 

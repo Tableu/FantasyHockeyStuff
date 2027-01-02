@@ -358,6 +358,8 @@ class Cards:
         # The page's stats are the columns with a percentile beside them.
         columns = facts["advanced"][0] if facts["advanced"] else {}
         stats = [c for c in columns if f"{c}_pct" in columns]
+        # What he normally has in a luck stat, which its percentile is against (build_player_advanced.py).
+        usual = lambda r: {c: plain(r.get(f"{c}_usual")) for c in stats if f"{c}_usual" in r}
         ranks = lambda r: {c: None if plain(r[f"{c}_pct"]) is None else round(r[f"{c}_pct"]) for c in stats}
         ten = facts["last10"]
         lead = ["season", "gp"] + (["starts"] if goalie else [])
@@ -369,9 +371,10 @@ class Cards:
             "weeks": weeks(facts, today, starts_on, weights, word),
             "advanced": {"stats": stats,
                          "percentiles": ranks(now) if now else None,
+                         "usual": usual(now) if now else None,
                          "peers": facts["peers"],
                          # His last 10 games (a goalie's starts), None before the nightly that adds them.
-                         "last10": {"values": {c: plain(ten[c]) for c in stats}, "percentiles": ranks(ten),
+                         "last10": {"values": {c: plain(ten[c]) for c in stats}, "percentiles": ranks(ten), "usual": usual(ten),
                                     "peers": ten["peers"], "games": plain(ten["starts" if goalie else "gp"]),
                                     "from": plain(ten["first_date"])[:10], "to": plain(ten["last_date"])[:10]} if ten and stats else None,
                          "seasons": table(lead + stats, facts["advanced"])},
