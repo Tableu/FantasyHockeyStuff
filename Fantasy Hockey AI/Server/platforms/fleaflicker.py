@@ -46,6 +46,7 @@ EASTERN = zoneinfo.ZoneInfo("America/New_York")
 REUSE_SECONDS = 60
 PAST_DAY_SECONDS = 3600            # a day gone is read again this often: only a stat correction changes it
 ROSTER_WORKERS = 3
+DAY_WORKERS = 3                      # a week's days at once (daily_points): one by one took 3 s by a Friday
 # A league read's other answers (schedule, transactions, the matchup, the team page, today's box
 # score) are fetched this many at a time alongside the rosters (prefetch): ~2.5 s one after another.
 PREFETCH_WORKERS = 2
@@ -148,14 +149,13 @@ class Fleaflicker:
         self.season = season
         self._reused = {}                  # key -> (fetched at, Future): see REUSE_SECONDS
         self._reuse_lock = threading.Lock()
-        self._days = {}                    # (game id, day ordinal) -> (when read, a past day's box score)
 
-    def _reuse(self, key, fetch):
-        """`fetch()`, or its value from under REUSE_SECONDS ago -- or, while another thread is
+    def _reuse(self, key, fetch, seconds=REUSE_SECONDS):
+        """`fetch()`, or its value from under `seconds` ago -- or, while another thread is
         fetching it (prefetch), that fetch's answer when it comes. A failed fetch is not kept."""
         with self._reuse_lock:
             hit = self._reused.get(key)
-            if hit is not None and time.monotonic() - hit[0] < REUSE_SECONDS:
+            if hit is not None and time.monotonic() - hit[0] < seconds:
                 mine = None
             else:
                 mine = Future()
@@ -349,13 +349,8 @@ class Fleaflicker:
 
     def _past_day(self, game_id, ordinal: int) -> dict:
         """The matchup's box score for a day before today, kept PAST_DAY_SECONDS."""
-        key = (game_id, ordinal)
-        hit = self._days.get(key)
-        if hit is not None and time.monotonic() - hit[0] < PAST_DAY_SECONDS:
-            return hit[1]
-        raw = self._get("FetchLeagueBoxscore", fantasy_game_id=game_id, scoring_period=ordinal)
-        self._days[key] = (time.monotonic(), raw)
-        return raw
+        return self._reuse(("past day", game_id, ordinal), lambda: self._get(
+            "FetchLeagueBoxscore", fantasy_game_id=game_id, scoring_period=ordinal), PAST_DAY_SECONDS)
 
     def daily_points(self, team_id: int) -> dict:
         """{day: (the team's points, its opponent's)} for each day of the current period that has
@@ -365,16 +360,13 @@ class Fleaflicker:
         game, side = self._my_game(team_id)
         if game is None:
             return {}
-        now = self._get("FetchLeagueBoxscore", fantasy_game_id=game["id"])
+        now = self._reuse(("boxscore", game["id"]),
+                          lambda: self._get("FetchLeagueBoxscore", fantasy_game_id=game["id"]))
         today = now["scoringPeriod"]["ordinal"]
-        out = {}
-        for p in now.get("eligiblePeriods", []):
-            ordinal = p["ordinal"]
-            if ordinal > today:
-                continue
-            raw = now if ordinal == today else self._past_day(game["id"], ordinal)
-            out[_day(p)] = self._day_points(raw, side)
-        return out
+        begun = [p for p in now.get("eligiblePeriods", []) if p["ordinal"] <= today]
+        with ThreadPoolExecutor(max_workers=DAY_WORKERS) as pool:
+            boxes = list(pool.map(lambda p: now if p["ordinal"] == today else self._past_day(game["id"], p["ordinal"]), begun))
+        return {_day(p): self._day_points(box, side) for p, box in zip(begun, boxes)}
 
     def day_lineup(self, team_id: int, day: dt.date) -> DayLineup | None:
         """The team's lineup on `day` (a day this period has begun) as Fleaflicker kept it, and its

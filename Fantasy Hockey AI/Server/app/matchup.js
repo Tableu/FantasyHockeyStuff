@@ -4,7 +4,8 @@
 // week day by day (final, live, projected), and the league's week so far. Players (GET
 // /matchup/players, headtohead.py): your players against your opponent's, by position, best week
 // first -- the week's points, or one day from the day picker as cards, each with his portrait. The
-// scores are the platform's (the server keeps them a minute), so this polls once a minute while
+// scores are the platform's (the server keeps them a minute, then shows the last ones,
+// 'updating…', while it reads new), so this polls once a minute while
 // the app is on screen. On a PC (plan pc-layout.md) both views are one page: the players' table, and
 // beside it the score, the week day by day and the league, each a box of its own.
 import { html, useState, useEffect, useRef } from './vendor/htm-preact-3.1.1.mjs';
@@ -20,6 +21,7 @@ const OUT = new Set(['BN', 'IR']);
 const SLOTS = ['C', 'LW', 'RW', 'W', 'F', 'D', 'F/D', 'UTIL', 'G'];     // a lineup's slots as the PC's table lists them
 
 const EVERY_MS = 60000;
+const UPDATING_MS = 2000;      // the server gave its last scores and is reading new ones: asked again this soon
 const f2 = (x) => (x === null || x === undefined ? '—' : Number(x).toFixed(2));
 const sg = (x) => (x > 0 ? '+' : x < 0 ? '−' : '') + Math.abs(x).toFixed(2);
 
@@ -97,17 +99,23 @@ export function Matchup({ league, version, wide }) {
   const [day, setDay] = useState('today');    // 'today' (the default) or a date: that day; null: the week
 
   useEffect(() => {
-    let gone = false;
-    const load = () => Promise.all([
-      api.matchup(league).then((got) => { if (!gone) { setData(got); setError(null); } }),
-      api.matchupPlayers(league).then((got) => { if (!gone) { setH2h(got); setNoPlayers(null); } }).catch((e) => { if (!gone) setNoPlayers(e); }),
-    ]).catch((e) => { if (!gone) setError(e); });
+    let gone = false, soon = null;
+    const load = () => {
+      clearTimeout(soon);
+      return Promise.all([
+        api.matchup(league).then((got) => { if (!gone) { setData(got); setError(null); } return got; }),
+        api.matchupPlayers(league).then((got) => { if (!gone) { setH2h(got); setNoPlayers(null); } return got; }).catch((e) => { if (!gone) setNoPlayers(e); }),
+      ]).then((both) => {
+        clearTimeout(soon);
+        if (!gone && both.some((got) => got && got.updating)) soon = setTimeout(() => { if (document.visibilityState === 'visible') load(); }, UPDATING_MS);
+      }).catch((e) => { if (!gone) setError(e); });
+    };
     again.current = () => { setError(null); setNoPlayers(null); load(); };
     load();
     const timer = setInterval(() => { if (document.visibilityState === 'visible') load(); }, EVERY_MS);
     const onShow = () => { if (document.visibilityState === 'visible') load(); };
     document.addEventListener('visibilitychange', onShow);
-    return () => { gone = true; clearInterval(timer); document.removeEventListener('visibilitychange', onShow); };
+    return () => { gone = true; clearInterval(timer); clearTimeout(soon); document.removeEventListener('visibilitychange', onShow); };
   }, [league, version]);
 
   const retry = () => again.current();
@@ -142,7 +150,7 @@ export function Matchup({ league, version, wide }) {
   const problem = error && html`<${Problem} onRetry=${retry}>${error.message}</${Problem}>`;
   const scoreCard = html`<section class="week-score" aria-label="Week score">
       <div class="ws-top"><span>Week ${data.period} · ${dayLabel(data.first_day)}–${dayLabel(data.last_day).split(' ').slice(1).join(' ')}</span>
-        <span>${daysLeft === 0 ? 'last day' : daysLeft === 1 ? '1 day left' : `${daysLeft} days left`}</span></div>
+        <span>${data.updating ? 'updating…' : daysLeft === 0 ? 'last day' : daysLeft === 1 ? '1 day left' : `${daysLeft} days left`}</span></div>
       <div class="ws-grid">
         <div class="ws-side"><span class="nm you">${you.name}</span><span class="pts mono">${f2(you.points)}</span>
           ${data.projected && html`<span class="proj mono">proj ${f2(data.projected.you)}</span>`}</div>

@@ -3,6 +3,8 @@ two-week playoff period is one period, and the week holding a day is found while
 calls last week current."""
 import datetime as dt
 import json
+import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from platforms.espn import Espn
@@ -19,6 +21,7 @@ def adapter(latest=70, current=11, transaction=None):
               "currentMatchupPeriod": current}
     if transaction:
         status["transactionScoringPeriod"] = transaction
+    a._scores_at = time.monotonic()                 # as just read: never asked of ESPN
     a._cache.update({"day_one": DAY_ONE, "mSettings": settings if "settings" in settings else {"settings": settings},
                      "mStatus": {"status": status},
                      "mMatchupScore": {"status": {"currentMatchupPeriod": current}, "schedule": [
@@ -55,3 +58,37 @@ def test_days_past_the_last_period():
     a = adapter(latest=190, transaction=191)        # Apr 7: the season's days run past the playoffs
     assert a.period_of(dt.date(2027, 4, 7)) is None
     assert a.move_period() == (25, dt.date(2027, 3, 22), dt.date(2027, 4, 4))
+
+
+def test_a_server_up_since_last_week_knows_the_new_one():
+    """mStatus is kept for good; the scores' own status is the newer word on the day."""
+    a = adapter(latest=75, current=11)              # Sunday Dec 12 when the server read it
+    a._cache["mMatchupScore"]["status"]["latestScoringPeriod"] = 77
+    assert a.scoreboard().period == 12
+
+
+def test_days_asked_together_share_the_scores(monkeypatch):
+    a, asked = adapter(), []
+
+    class Answer:
+        status_code = 200
+
+        def __init__(self, view):
+            self.view = view
+
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return scores if self.view == "mMatchupScore" else {"teams": [{"id": 5, "roster": {"entries": []}}]}
+
+    def get(url, params, **_):
+        asked.append(params["view"])
+        time.sleep(0.02)
+        return Answer(params["view"])
+    scores = a._cache["mMatchupScore"]
+    a._scores_at = float("-inf")
+    monkeypatch.setattr("platforms.espn.requests.get", get)
+    with ThreadPoolExecutor(3) as pool:
+        list(pool.map(lambda n: a.day_lineup(5, dt.date(2026, 12, 7) + dt.timedelta(days=n)), range(3)))
+    assert sorted(asked) == ["mMatchupScore"] + ["mRoster"] * 3

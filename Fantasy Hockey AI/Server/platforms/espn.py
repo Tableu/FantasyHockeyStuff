@@ -31,6 +31,8 @@ A public league answers anyone; a private one needs the owner's `espn_s2` and `S
 import collections
 import datetime as dt
 import json
+import threading
+import time
 import zoneinfo
 
 import pandas as pd
@@ -182,6 +184,9 @@ def scoring_from(s: dict) -> dict:
     return out
 
 
+SCORES_KEEP_S = 20      # one read of the week's scores answers every question of them asked this close together
+
+
 class Espn:
     platform = "espn"
     platform_name = "ESPN"              # its name in platform_ids.parquet
@@ -191,11 +196,23 @@ class Espn:
         self.season = year
         self.cookies = {k: cookies[k] for k in ("espn_s2", "SWID")} if cookies else {}
         self._cache = {}
+        self._locks, self._lock = {}, threading.Lock()      # one a key: threads asking together share a read
+        self._scores_at = float("-inf")                     # when mMatchupScore was last read afresh
+
+    def _kept(self, key, read):
+        with self._lock:
+            lock = self._locks.setdefault(key, threading.Lock())
+        with lock:
+            value = self._cache.get(key)
+            if value is None:
+                value = self._cache[key] = read()
+            return value
 
     def _get(self, view: str, scoring_period: int | None = None) -> dict:
         """A view, kept: `scoring_period` asks for one day's (mRoster: that day's lineup slots)."""
         key = view if scoring_period is None else (view, scoring_period)
-        if key not in self._cache:
+
+        def read():
             params = {"view": view, **({"scoringPeriodId": scoring_period} if scoring_period else {})}
             r = requests.get(API.format(year=self.season, league_id=self.league_id), params=params,
                              cookies=self.cookies, headers={"User-Agent": "python-requests"}, timeout=30)
@@ -203,8 +220,8 @@ class Espn:
                 raise SystemExit(f"ESPN league {self.league_id}: not authorized -- a private league needs "
                                  f"fresh espn_s2/SWID cookies in Settings/secrets.json (they expire on logout)")
             r.raise_for_status()
-            self._cache[key] = r.json()
-        return self._cache[key]
+            return r.json()
+        return self._kept(key, read)
 
     # ---------- the league ----------
 
@@ -303,14 +320,20 @@ class Espn:
 
     def _week(self, fresh=False, day: dt.date | None = None):
         """(matchup period, its first day, its last day, the scores) -- mMatchupScore read again
-        when `fresh` (the live scores change; the adapter keeps every other view). The period
+        when `fresh` and SCORES_KEEP_S old (the live scores change; the adapter keeps every other view). The period
         holding `day` (period_of), by default ESPN's newest scoring day; (None, None, None, data)
         outside the season."""
         if fresh:
-            self._cache.pop("mMatchupScore", None)
+            with self._lock:
+                if time.monotonic() - self._scores_at >= SCORES_KEEP_S:
+                    self._cache.pop("mMatchupScore", None)
+                    self._scores_at = time.monotonic()
         data = self._get("mMatchupScore")
         if day is None:
-            day = self._scoring_day(self._get("mStatus")["status"]["latestScoringPeriod"])
+            # The scores' own status: mStatus is kept for good, and a server up since last week
+            # would go on calling that week current.
+            latest = data["status"].get("latestScoringPeriod") or self._get("mStatus")["status"]["latestScoringPeriod"]
+            day = self._scoring_day(latest)
         holding = self.period_of(day)
         return (*(holding or (None, None, None)), data)
 
@@ -382,7 +405,7 @@ class Espn:
     def _scoring_day(self, scoring_period: int) -> dt.date:
         """The Eastern date of a scoring period. ESPN numbers the season's days one apart (2026-27:
         1 = Tue Sep 29), so the games' dates (proTeamSchedules_wl) anchor them all."""
-        if "day_one" not in self._cache:
+        def read():
             r = requests.get(SEASON_API.format(year=self.season), params={"view": "proTeamSchedules_wl"},
                              headers={"User-Agent": "python-requests"}, timeout=30)
             r.raise_for_status()
@@ -390,8 +413,8 @@ class Espn:
                 dt.datetime.fromtimestamp(game["date"] / 1000, EASTERN).date() - dt.timedelta(days=int(sp))
                 for team in r.json()["settings"]["proTeams"]
                 for sp, games in (team.get("proGamesByScoringPeriod") or {}).items() for game in games)
-            self._cache["day_one"] = offsets.most_common(1)[0][0] + dt.timedelta(days=1)
-        return self._cache["day_one"] + dt.timedelta(days=scoring_period - 1)
+            return offsets.most_common(1)[0][0] + dt.timedelta(days=1)
+        return self._kept("day_one", read) + dt.timedelta(days=scoring_period - 1)
 
     def move_period(self):
         """(matchup period, its first day, its last day) that a move made now counts toward: the

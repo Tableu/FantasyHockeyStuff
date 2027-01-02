@@ -636,15 +636,19 @@ def make_app(worker: Worker) -> FastAPI:
         # No league: the calendar week, Monday to Sunday.
         starts_on = configs[chosen.name].week_starts_on if chosen else "MON"
         view = views[chosen.name] if chosen else public_view
-        days = []
-        for day in roster.week_dates(today, starts_on):
+        dates = roster.week_dates(today, starts_on)
+
+        def count(day):
             try:
-                count = view.games_on(day)
+                return view.games_on(day)
             except requests.RequestException:
-                count = None
-            days.append({"date": day.isoformat(), "games": count,
-                         "state": "final" if day < today else "today" if day == today else "ahead"})
-        return {"league": chosen.name if chosen else None, "week": days}
+                return None
+        with concurrent.futures.ThreadPoolExecutor(max_workers=7) as pool:      # one by one: 0.7 s
+            counts = list(pool.map(count, dates))
+        return {"league": chosen.name if chosen else None,
+                "week": [{"date": day.isoformat(), "games": games,
+                          "state": "final" if day < today else "today" if day == today else "ahead"}
+                         for day, games in zip(dates, counts)]}
 
     @app.get("/goals")
     def get_goals(league: str | None = None):
@@ -909,16 +913,21 @@ def make_app(worker: Worker) -> FastAPI:
         if path is None:
             raise HTTPException(404, f"no {chosen.name} plan saved for {today.isoformat()} yet")
         today_plan = read_plan(path)
-        plans, lineups = {}, {}
+        plans = {}
         for date in dates:
             own = planpass.saved_plans(chosen, date)
             plans[date.isoformat()] = read_plan(own[-1]) if own else (today_plan if date >= today else None)
-            if date <= today:
-                try:
-                    lineups[date.isoformat()] = matchups.day_lineup(chosen, date, keep=date < today)
-                except (Exception, SystemExit) as error:  # noqa: BLE001 -- the plan's lineup stands in
-                    print(f"{chosen.name} {date}: platform lineup unread: {type(error).__name__}: {error}", file=sys.stderr)
-                    lineups[date.isoformat()] = None
+
+        def lineup(date):
+            try:
+                return matchups.day_lineup(chosen, date, keep=date < today)
+            except (Exception, SystemExit) as error:  # noqa: BLE001 -- the plan's lineup stands in
+                print(f"{chosen.name} {date}: platform lineup unread: {type(error).__name__}: {error}", file=sys.stderr)
+                return None, False
+        begun = [d for d in dates if d <= today]
+        with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:
+            read = dict(zip([d.isoformat() for d in begun], pool.map(lineup, begun)))
+        lineups = {date: found for date, (found, _) in read.items()}
         nhl_ids = views[chosen.name].owners._nhl_ids(paths.players())
         held = [{"player_id": pid, "nhl_id": nhl_ids.get(pid), "team": p["team"]}
                 for pid, p in headtohead.people(plans).items()]
@@ -934,7 +943,8 @@ def make_app(worker: Worker) -> FastAPI:
         for p in h2h["players"]:
             p["photo"] = live_games.headshot(nhl_ids.get(p["player_id"]), p["team"], today)
         # The plan's P(win) carried through tonight's games (livewin.py): no call beyond the above.
-        return {"league": chosen.name, **h2h, "live_win": livewin.p_win(h2h, projection, today.isoformat())}
+        return {"league": chosen.name, **h2h, "updating": any(newer for _, newer in read.values()),
+                "live_win": livewin.p_win(h2h, projection, today.isoformat())}
 
     @app.get("/suggestions")
     def get_suggestions(week: str = "this", league: str | None = None):
